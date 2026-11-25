@@ -1,1 +1,5 @@
-.scratch/
+.scratch
+.DS_Store
+bin/
+obj/
+TestResults/

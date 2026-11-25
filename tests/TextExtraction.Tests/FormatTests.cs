@@ -1,0 +1,430 @@
+using TextExtraction.Core;
+using TextExtraction.Tests.Fixtures;
+
+namespace TextExtraction.Tests;
+
+/// <summary>What each format extracts, checked through the in-process pipeline (no HTTP).</summary>
+public sealed class FormatTests : IDisposable
+{
+    private readonly InProcessPipeline _pipeline = new();
+
+    public void Dispose() => _pipeline.Dispose();
+
+    private static void AssertInOrder(string text, params string[] parts)
+    {
+        var from = 0;
+        foreach (var part in parts)
+        {
+            var at = text.IndexOf(part, from, StringComparison.Ordinal);
+            Assert.True(at >= 0, $"Expected to find \"{part}\" after position {from} in:\n{text}");
+            from = at + part.Length;
+        }
+    }
+
+    private static int Count(string text, string part) => text.Split(part).Length - 1;
+
+    // ---------- PDF ----------
+
+    [Fact]
+    public async Task Pdf_returns_one_segment_per_page_in_order_with_metadata()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PdfNormal, "contract.pdf");
+
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("pdf", result.FormatId);
+        Assert.Equal(3, result.Segments.Count);
+        Assert.All(result.Segments, s => Assert.Equal(SegmentKind.Page, s.Kind));
+        Assert.Equal([1, 2, 3], result.Segments.Select(s => s.Index));
+        Assert.Equal("Master Services Agreement\nThis is the first page of the contract.", result.Segments[0].Text);
+        Assert.Equal("Second page heading\nPayment is due within thirty days.", result.Segments[1].Text);
+        Assert.Equal("Third page: signatures follow.", result.Segments[2].Text);
+        Assert.Equal(string.Join("\n\n", result.Segments.Select(s => s.Text)), result.Text);
+        Assert.Equal(new DocumentMetadata(
+            "Master Services Agreement", "Jane Doe",
+            new DateTimeOffset(2026, 3, 2, 14, 11, 9, TimeSpan.Zero), new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.Zero), 3), result.Metadata);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public async Task Pdf_keeps_non_ascii_text()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PdfNonAscii, "unicode.pdf");
+        Assert.Contains(Samples.NonAscii, result.Text);
+    }
+
+    [Fact]
+    public async Task Pdf_table_cells_are_all_extracted()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PdfTable, "table.pdf");
+        Assert.All(new[] { "Item", "Quantity", "Price", "Widget", "seven", "19.99", "Gadget", "twelve", "5.00" },
+            cell => Assert.Contains(cell, result.Text));
+    }
+
+    [Fact]
+    public async Task Pdf_ligatures_are_expanded_by_the_normalizer()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PdfLigatures, "ligatures.pdf");
+        Assert.Equal("The financial flow was efficient and official.", result.Text);
+    }
+
+    [Fact]
+    public async Task Pdf_without_a_text_layer_needs_ocr()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PdfImageOnly, "scan.pdf");
+        Assert.Equal(ExtractionStatus.NeedsOcr, result.Status);
+        Assert.Equal(string.Empty, result.Text);
+        Assert.Equal(2, result.Segments.Count);
+        Assert.Equal(2, result.Metadata.PageCount);
+    }
+
+    [Fact]
+    public async Task Pdf_without_pages_is_empty()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PdfEmpty, "empty.pdf");
+        Assert.Equal(ExtractionStatus.Empty, result.Status);
+        Assert.Empty(result.Segments);
+        Assert.Equal(0, result.Metadata.PageCount);
+    }
+
+    [Fact]
+    public async Task Pdf_that_opens_with_the_empty_password_is_read()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PdfOwnerPasswordOnly, "owner.pdf");
+        Assert.Equal("Readable despite encryption", result.Text);
+    }
+
+    [Fact]
+    public async Task Pdf_failures_are_mapped()
+    {
+        await Assert.ThrowsAsync<PasswordProtectedException>(() => _pipeline.ExtractAsync(Samples.PdfPasswordProtected, "locked.pdf"));
+        var corrupt = await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.PdfCorrupt, "broken.pdf"));
+        Assert.NotNull(corrupt.InnerException);
+    }
+
+    [Fact]
+    public async Task Pdf_over_the_page_limit_is_rejected()
+    {
+        using var pipeline = new InProcessPipeline(new() { ["Extraction:MaxPages"] = "2" });
+        var ex = await Assert.ThrowsAsync<LimitExceededException>(() => pipeline.ExtractAsync(Samples.PdfNormal, "contract.pdf"));
+        Assert.Equal(LimitKind.Pages, ex.Limit);
+    }
+
+    [Fact]
+    public async Task Pdf_ocr_threshold_is_configurable()
+    {
+        using var pipeline = new InProcessPipeline(new() { ["Extraction:Pdf:MinCharsPerPage"] = "500" });
+        Assert.Equal(ExtractionStatus.NeedsOcr, (await pipeline.ExtractAsync(Samples.PdfNormal, "contract.pdf")).Status);
+    }
+
+    // ---------- Word ----------
+
+    [Fact]
+    public async Task Docx_returns_body_notes_headers_and_footers_in_order()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.DocxNormal, "report.docx");
+        var text = result.Text;
+
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("docx", result.FormatId);
+        var segment = Assert.Single(result.Segments);
+        Assert.Equal((SegmentKind.Document, 1, null), (segment.Kind, segment.Index, segment.Label));
+        Assert.Equal(text, segment.Text);
+
+        AssertInOrder(text,
+            "Quarterly report\n", "First\ttabbed\nafter break\n", "field result\n", "hyperlink text\n", "content control text\n",
+            "Body with a note\n", "Last body paragraph\n", "Footnote text here\n", "Endnote text here\n",
+            "Confidential header\n", "First page header\n", "Page footer");
+        Assert.Equal(1, Count(text, "Confidential header"));
+        Assert.Equal(new DocumentMetadata("Quarterly report", "Jane Doe",
+            new DateTimeOffset(2026, 3, 2, 14, 11, 9, TimeSpan.Zero), new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.Zero), null), result.Metadata);
+    }
+
+    [Fact]
+    public async Task Docx_includes_insertions_and_excludes_deletions_and_field_codes()
+    {
+        var text = (await _pipeline.ExtractAsync(Samples.DocxNormal, "report.docx")).Text;
+        Assert.Contains("The price is 250 dollars.", text);
+        Assert.DoesNotContain("100", text);
+        Assert.DoesNotContain("HYPERLINK", text);
+        Assert.DoesNotContain("fieldcode", text);
+        Assert.DoesNotContain("controlalias", text);
+    }
+
+    [Fact]
+    public async Task Docx_text_box_content_appears_once()
+    {
+        var text = (await _pipeline.ExtractAsync(Samples.DocxNormal, "report.docx")).Text;
+        AssertInOrder(text, "Before the box", "Text box content");
+        Assert.Equal(1, Count(text, "Text box content"));
+    }
+
+    [Fact]
+    public async Task Docx_tables_use_tabs_between_cells_and_newlines_between_rows()
+    {
+        var text = (await _pipeline.ExtractAsync(Samples.DocxNormal, "report.docx")).Text;
+        Assert.Contains("\nName\tQuantity\nWidget\tseven\tinner A\tinner B\n", text);
+    }
+
+    [Fact]
+    public async Task Docx_keeps_non_ascii_text_and_reports_empty_documents()
+    {
+        Assert.Equal(Samples.NonAscii, (await _pipeline.ExtractAsync(Samples.DocxNonAscii, "unicode.docx")).Text);
+
+        var empty = await _pipeline.ExtractAsync(Samples.DocxEmpty, "empty.docx");
+        Assert.Equal(ExtractionStatus.Empty, empty.Status);
+        Assert.Equal(string.Empty, empty.Text);
+    }
+
+    [Fact]
+    public async Task Docx_failures_are_mapped()
+    {
+        await Assert.ThrowsAsync<PasswordProtectedException>(() => _pipeline.ExtractAsync(Samples.DocxPasswordProtected, "locked.docx"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.DocxCorrupt, "broken.docx"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.DocxTruncated, "truncated.docx"));
+    }
+
+    // ---------- Excel ----------
+
+    private const string SalesSheet =
+        "Region\tDate\tUnits\tRevenue\tShipped\n" +
+        "North\t2026-03-02\t1234567\t1234.5\tTRUE\n" +
+        "South\t2026-03-04 14:30:00\t12\t0.125\tFALSE\n" +
+        "Total\t1234579\tDONE\n" +
+        "Broken";
+
+    [Fact]
+    public async Task Xlsx_returns_one_segment_per_sheet_with_cached_values_and_iso_dates()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.XlsxNormal, "sales.xlsx");
+
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("xlsx", result.FormatId);
+        Assert.Equal(3, result.Segments.Count);
+        Assert.All(result.Segments, s => Assert.Equal(SegmentKind.Sheet, s.Kind));
+        Assert.Equal([1, 2, 3], result.Segments.Select(s => s.Index));
+        Assert.Equal(["Sales", "Notes", "Hidden data"], result.Segments.Select(s => s.Label));
+        Assert.Equal(SalesSheet, result.Segments[0].Text);
+        Assert.Equal("Second sheet note\n" + Samples.NonAscii, result.Segments[1].Text);
+        Assert.Equal("hidden sheet value", result.Segments[2].Text);
+
+        // Sheet names lead each sheet's rows in the assembled text.
+        Assert.Equal(
+            "Sales\n" + SalesSheet + "\n\nNotes\nSecond sheet note\n" + Samples.NonAscii + "\n\nHidden data\nhidden sheet value",
+            result.Text);
+
+        Assert.DoesNotContain("SUM", result.Text);
+        Assert.DoesNotContain("UPPER", result.Text);
+        Assert.DoesNotContain("#DIV", result.Text);
+        Assert.DoesNotContain("#N/A", result.Text);
+        Assert.Equal(new DocumentMetadata("Sales workbook", "John Roe", new DateTimeOffset(2026, 1, 15, 8, 0, 0, TimeSpan.Zero), null, null), result.Metadata);
+    }
+
+    [Fact]
+    public async Task Xlsm_with_a_macro_extracts_the_same_as_its_xlsx_equivalent()
+    {
+        var xlsx = await _pipeline.ExtractAsync(Samples.XlsxNormal, "sales.xlsx");
+        var xlsm = await _pipeline.ExtractAsync(Samples.XlsmWithMacro, "sales.xlsm");
+
+        Assert.Equal("xlsx", xlsm.FormatId);
+        Assert.Equal(xlsx.Text, xlsm.Text);
+        Assert.Equal(xlsx.Segments, xlsm.Segments);
+        Assert.Empty(xlsm.Warnings);
+    }
+
+    [Fact]
+    public async Task Xlsx_hidden_sheets_can_be_left_out()
+    {
+        using var pipeline = new InProcessPipeline(new() { ["Extraction:Xlsx:IncludeHiddenSheets"] = "false" });
+        var result = await pipeline.ExtractAsync(Samples.XlsxNormal, "sales.xlsx");
+        Assert.Equal(["Sales", "Notes"], result.Segments.Select(s => s.Label));
+        Assert.DoesNotContain("hidden sheet value", result.Text);
+    }
+
+    [Fact]
+    public async Task Xlsx_empty_workbook_is_empty()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.XlsxEmpty, "empty.xlsx");
+        Assert.Equal(ExtractionStatus.Empty, result.Status);
+        Assert.Equal(string.Empty, result.Text);
+        Assert.Single(result.Segments);
+    }
+
+    [Fact]
+    public async Task Xlsx_failures_are_mapped()
+    {
+        await Assert.ThrowsAsync<PasswordProtectedException>(() => _pipeline.ExtractAsync(Samples.XlsxPasswordProtected, "locked.xlsx"));
+        await Assert.ThrowsAsync<PasswordProtectedException>(() => _pipeline.ExtractAsync(Samples.XlsxPasswordProtected, "locked.xlsm"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.XlsxCorrupt, "broken.xlsx"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.XlsxTruncated, "truncated.xlsx"));
+    }
+
+    // ---------- HTML ----------
+
+    [Fact]
+    public async Task Html_returns_visible_text_with_entities_and_alt_text()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.HtmlNormal, "menu.html");
+        var text = result.Text;
+
+        Assert.Equal("html", result.FormatId);
+        Assert.Single(result.Segments);
+        AssertInOrder(text,
+            "Welcome to the café\n",
+            "Fish & chips cost £5 <today>. Crème brûlée too.\n",
+            "Visit our site for bolditalic text.\n",
+            "A red bicycle",
+            "Item\tPrice\nTea\t2.50\n",
+            "One\nTwo\n",
+            "keep these\n lines");
+        Assert.Equal(new DocumentMetadata("Café Menu", "Jane Doe", null, null, null), result.Metadata);
+    }
+
+    [Fact]
+    public async Task Html_drops_scripts_styles_hidden_content_markup_and_urls()
+    {
+        var text = (await _pipeline.ExtractAsync(Samples.HtmlNormal, "menu.htm")).Text;
+        Assert.DoesNotContain("secret", text);
+        Assert.DoesNotContain("http", text);
+        Assert.DoesNotContain("margin", text);
+        Assert.DoesNotContain("document.write", text);
+        Assert.DoesNotContain("<p", text);
+        Assert.DoesNotContain("</", text);
+        Assert.DoesNotContain("href", text);
+    }
+
+    [Fact]
+    public async Task Html_malformed_markup_is_not_an_error()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.HtmlMalformed, "broken.html");
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        AssertInOrder(result.Text, "Unclosed", "bold", "block", "cell\tother", "tail text");
+    }
+
+    [Fact]
+    public async Task Html_keeps_non_ascii_text_and_reports_empty_pages()
+    {
+        Assert.Equal(Samples.NonAscii, (await _pipeline.ExtractAsync(Samples.HtmlNonAscii, "unicode.xhtml")).Text);
+        Assert.Equal(ExtractionStatus.Empty, (await _pipeline.ExtractAsync(Samples.HtmlEmpty, "empty.html")).Status);
+    }
+
+    // ---------- XML ----------
+
+    [Fact]
+    public async Task Xml_returns_text_and_cdata_only_one_line_per_node()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.XmlNormal, "catalog.xml");
+        Assert.Equal("xml", result.FormatId);
+        Assert.Equal("Dune\nRaw <b>cdata</b> & text\nDeep value", result.Text);
+        Assert.Equal(DocumentMetadata.None, result.Metadata);
+    }
+
+    [Fact]
+    public async Task Xml_attribute_values_appear_only_when_enabled()
+    {
+        using var pipeline = new InProcessPipeline(new() { ["Extraction:Xml:IncludeAttributeValues"] = "true" });
+        var result = await pipeline.ExtractAsync(Samples.XmlNormal, "catalog.xml");
+        Assert.Equal("attributevalue\nenglish\nDune\nRaw <b>cdata</b> & text\nDeep value", result.Text);
+    }
+
+    [Fact]
+    public async Task Xml_utf16_is_decoded_from_its_byte_order_mark()
+    {
+        Assert.Equal(Samples.NonAscii, (await _pipeline.ExtractAsync(Samples.XmlNonAscii, "unicode.xml")).Text);
+    }
+
+    [Fact]
+    public async Task Xml_that_is_not_well_formed_is_corrupt()
+    {
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.XmlMalformed, "broken.xml"));
+    }
+
+    [Fact]
+    public async Task Xml_external_entity_is_rejected_and_its_target_is_never_read()
+    {
+        // The DTD is skipped, so the entity is simply undeclared: the failure is about the entity
+        // name, and the file it points at is neither opened nor echoed.
+        var target = Path.GetFullPath(Path.Combine(_pipeline.Temp.Path, "..", Path.GetFileName(_pipeline.Temp.Path) + "-secret.txt"));
+        await File.WriteAllTextAsync(target, "ENTITY-TARGET-CONTENT");
+        try
+        {
+            var before = File.GetLastAccessTimeUtc(target);
+            var ex = await Assert.ThrowsAsync<CorruptFileException>(
+                () => _pipeline.ExtractAsync(Samples.XmlExternalEntity(target), "xxe.xml"));
+            var xml = Assert.IsType<System.Xml.XmlException>(ex.InnerException);
+            Assert.Contains("xxe", xml.Message);
+            Assert.DoesNotContain("ENTITY-TARGET-CONTENT", ex.ToString());
+            Assert.Equal(before, File.GetLastAccessTimeUtc(target));
+        }
+        finally
+        {
+            File.Delete(target);
+        }
+    }
+
+    // ---------- Plain text ----------
+
+    [Fact]
+    public async Task Text_decodes_each_encoding()
+    {
+        var utf8 = await _pipeline.ExtractAsync(Samples.TextUtf8, "notes.txt");
+        Assert.Equal("text", utf8.FormatId);
+        Assert.Equal(Samples.TextContent + " " + Samples.NonAscii, utf8.Text);
+        Assert.Empty(utf8.Warnings);
+
+        var bom = await _pipeline.ExtractAsync(Samples.TextUtf8Bom, "notes.txt");
+        Assert.Equal(Samples.TextContent, bom.Text);
+        Assert.Empty(bom.Warnings);
+
+        var utf16 = await _pipeline.ExtractAsync(Samples.TextUtf16Bom, "notes.txt");
+        Assert.Equal(Samples.TextContent + " " + Samples.NonAscii, utf16.Text);
+
+        var windows1252 = await _pipeline.ExtractAsync(Samples.TextWindows1252, "legacy.txt");
+        Assert.Equal(Samples.TextContent, windows1252.Text);
+        Assert.Contains(windows1252.Warnings, w => w.Contains("Windows-1252"));
+    }
+
+    [Theory]
+    [InlineData("notes.md")]
+    [InlineData("NOTES.MARKDOWN")]
+    public async Task Markdown_is_returned_with_its_syntax_intact(string fileName)
+    {
+        var result = await _pipeline.ExtractAsync(Samples.Markdown, fileName);
+        Assert.Equal("text", result.FormatId);
+        Assert.Equal(Samples.MarkdownContent, result.Text);
+    }
+
+    // ---------- Every format ----------
+
+    public static TheoryData<string, string> NormalFixtures => new()
+    {
+        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
+    };
+
+    [Theory]
+    [MemberData(nameof(NormalFixtures))]
+    public async Task Same_file_twice_gives_identical_output(string format, string fileName)
+    {
+        var content = Samples.ByFormat[format][0];
+        var first = await _pipeline.ExtractAsync(content, fileName);
+        var second = await _pipeline.ExtractAsync(content, fileName);
+
+        Assert.Equal(first.Text, second.Text);
+        Assert.Equal(first.Sha256, second.Sha256);
+        Assert.Equal(System.Security.Cryptography.SHA256.HashData(content), first.Sha256);
+        Assert.Equal(content.Length, first.SizeBytes);
+        Assert.Equal(first.Segments, second.Segments);
+        Assert.Empty(_pipeline.Temp.Files);
+    }
+
+    [Theory]
+    [MemberData(nameof(NormalFixtures))]
+    public async Task Extractors_stop_reading_at_the_character_limit(string format, string fileName)
+    {
+        using var pipeline = new InProcessPipeline(new() { ["Extraction:MaxExtractedChars"] = "20" });
+        var result = await pipeline.ExtractAsync(Samples.ByFormat[format][0], fileName);
+
+        Assert.True(result.Truncated);
+        Assert.InRange(result.Text.Length, 1, 20);
+        Assert.Contains(result.Warnings, w => w.Contains("truncated"));
+    }
+}

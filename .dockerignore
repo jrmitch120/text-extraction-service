@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+.git/
+.scratch/
+tests/
+**/TestResults/
+*.md
+.DS_Store
