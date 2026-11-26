@@ -98,6 +98,20 @@ public sealed class RegistryTests
         }
     }
 
+    [Theory]
+    [InlineData("sales.xls")]
+    [InlineData("sales.XLS")]
+    [InlineData("misnamed.xlsx")]
+    [InlineData("misnamed.doc")]
+    [InlineData(null)]
+    public async Task A_legacy_workbook_is_recognized_by_content_whatever_its_name(string? fileName)
+    {
+        using var pipeline = new InProcessPipeline();
+        var registry = pipeline.Get<IExtractorRegistry>();
+        var extractor = await registry.ResolveAsync(new MemoryStream(Samples.XlsNormal), fileName, CancellationToken.None);
+        Assert.Equal("xls", extractor.FormatId);
+    }
+
     [Fact]
     public void Duplicate_format_ids_are_rejected()
     {
@@ -118,11 +132,12 @@ public sealed class RegistryTests
     }
 
     [Fact]
-    public void Default_registration_lists_the_six_formats_in_order()
+    public void Default_registration_lists_the_built_in_formats_in_order()
     {
         using var pipeline = new InProcessPipeline();
-        Assert.Equal(["pdf", "docx", "xlsx", "html", "xml", "text"], pipeline.Service.SupportedFormats.Select(f => f.FormatId));
+        Assert.Equal(["pdf", "docx", "xlsx", "xls", "html", "xml", "text"], pipeline.Service.SupportedFormats.Select(f => f.FormatId));
         Assert.Equal([".xlsx", ".xlsm"], pipeline.Service.SupportedFormats[2].FileExtensions);
+        Assert.Equal([".xls"], pipeline.Service.SupportedFormats[3].FileExtensions);
     }
 }
 

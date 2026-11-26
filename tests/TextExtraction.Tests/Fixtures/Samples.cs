@@ -3,7 +3,7 @@ using static TextExtraction.Tests.Fixtures.OfficeBuilder;
 
 namespace TextExtraction.Tests.Fixtures;
 
-/// <summary>Every fixture file, generated in code (plus three small committed binaries under Files/).</summary>
+/// <summary>Every fixture file, generated in code (plus a few small committed binaries under Files/).</summary>
 internal static class Samples
 {
     public const string NonAscii = "Café déjà vu 日本語 😀";
@@ -150,6 +150,34 @@ internal static class Samples
     /// <summary>A sound package whose first worksheet is cut off mid-row.</summary>
     public static readonly byte[] XlsxCorrupt = Repack(XlsxNormal, (name, content) => name.EndsWith("sheet1.xml") ? content[..(content.Length / 2)] : content);
 
+    // ---------- Legacy Excel (committed files, built by Files/../make_xls_fixtures.py) ----------
+
+    /// <summary>The same workbook as <see cref="XlsxNormal"/>, in the binary format of Excel 97-2003.</summary>
+    public static byte[] XlsNormal => File("sales.xls");
+
+    public static byte[] XlsEmpty => File("empty.xls");
+
+    /// <summary>Encrypted with a real password ("fixture-password").</summary>
+    public static byte[] XlsPasswordProtected => File("encrypted.xls");
+
+    /// <summary>Encrypted with the fixed password Excel applies when only the workbook structure is protected. Opens without a prompt in Excel.</summary>
+    public static byte[] XlsDefaultPassword => File("default-password.xls");
+
+    /// <summary>Cut off inside the workbook stream; the container's directory, which sits at the end, is gone.</summary>
+    public static readonly byte[] XlsTruncated = XlsNormal[..1536];
+
+    /// <summary>A sound container whose workbook stream is overwritten with noise after its first record.</summary>
+    public static readonly byte[] XlsCorrupt = CreateXlsCorrupt();
+
+    private static byte[] CreateXlsCorrupt()
+    {
+        var bytes = XlsNormal;
+        var noise = new byte[2048];
+        new Random(20261126).NextBytes(noise);
+        noise.CopyTo(bytes, 512 + 20);
+        return bytes;
+    }
+
     // ---------- ZIP ----------
 
     public static readonly byte[] PlainZip = Zip(("readme.txt", Utf8("just a zip archive")));
@@ -266,6 +294,7 @@ internal static class Samples
         ["pdf"] = [PdfNormal, PdfNonAscii, PdfTable, PdfEmpty, PdfImageOnly, PdfLigatures, PdfOwnerPasswordOnly],
         ["docx"] = [DocxNormal, DocxNonAscii, DocxEmpty],
         ["xlsx"] = [XlsxNormal, XlsmWithMacro, XlsxEmpty],
+        ["xls"] = [XlsNormal, XlsDefaultPassword, XlsEmpty],
         ["html"] = [HtmlNormal, HtmlNonAscii, HtmlMalformed, HtmlEmpty],
         ["xml"] = [XmlNormal, XmlNonAscii],
         ["text"] = [TextUtf8, TextUtf16Bom, TextUtf8Bom, TextWindows1252, Markdown],

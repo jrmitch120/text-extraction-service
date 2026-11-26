@@ -11,6 +11,7 @@ Choices made where the specification was silent, and the places the implementati
 5. **Normalizer applies NFC a second time after rules 5–6** when those rules changed the text. Expanding a ligature or removing a zero-width character can put a letter next to a combining mark; without the second pass the normalizer would not be idempotent.
 6. **The pipeline, not each extractor, runs the ZIP bomb check.** It runs on any upload that starts with the ZIP signature, before detection, so it covers every current and future ZIP-based extractor without their cooperation. `ZipArchiveGuard` is public for extractors used outside the pipeline.
 7. **The extract endpoint reads the multipart body itself** rather than binding `IFormFile`. Form binding would buffer the whole upload (a second temp copy outside `TempDirectory`) before the handler ran, which defeats "no in-memory buffering" and "reject while streaming". The request body is therefore described in the OpenAPI document by a transformer. A consequence: a second part can only be detected after the first has been consumed, so a two-part request is extracted and then rejected with `missing_file`.
+8. **Legacy `.xls` is supported, which the spec put out of scope for v1.** Added on request after the first version. `XlsTextExtractor` (format id `xls`) uses ExcelDataReader's binary reader and shares the sheet-to-text code (`WorkbookText`) and the `Extraction:Xlsx` settings with the `.xlsx` extractor. The spec's rule that a compound file under the `.xls` extension is `unsupported_file_type` now applies only when the container holds no workbook; the registry itself is unchanged, because the new extractor claims real workbooks in the signature pass, before the compound-file rule runs.
 
 ## Additions the spec did not name
 
@@ -19,6 +20,14 @@ Choices made where the specification was silent, and the places the implementati
 - **`IExtractorRegistry`, `ITextNormalizer`, `ZipArchiveGuard`, `TextExtractionOptions`** are public; the pipeline and registry implementations are internal.
 
 ## Choices where the spec was silent
+
+**Legacy Excel (`.xls`)**
+
+- Detection reads the compound file's directory (`CompoundFile`) and accepts the file only if the root storage holds a `Workbook` or `Book` stream. A workbook embedded in a Word document lives in a sub-storage and does not make that document an `xls`. If the directory cannot be read (it usually sits at the end, so a truncated upload loses it), a sector that starts with a workbook's first record is enough, so the file reaches the extractor and is reported as `corrupt_file`.
+- An encrypted `.xls` is recognized as `xls` (only the workbook stream is enciphered) and the extractor maps ExcelDataReader's password failure to `password_protected`. A workbook encrypted with Excel's fixed default password, which Excel applies when only the workbook structure is protected and opens without prompting, is read normally.
+- ExcelDataReader reports a workbook stream it cannot follow as a workbook with no sheets, without an error; the extractor turns that into `corrupt_file`.
+- Document properties are not read: they sit in an OLE property stream that would need a further parser. `metadata` is empty for `xls`.
+- The `.xls` fixtures are committed binaries built by `tests/TextExtraction.Tests/Fixtures/make_xls_fixtures.py` (xlwt, with cached formula results and RC4 encryption applied by the script; each file is read back with xlrd, the encrypted ones after decryption with `msoffcrypto-tool`). They were not saved from Excel, and there is no Excel 5/95 (`Book` stream) fixture.
 
 **Pipeline**
 

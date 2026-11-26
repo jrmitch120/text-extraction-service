@@ -5,7 +5,7 @@ namespace TextExtraction.Extractors;
 
 public static class ServiceCollectionExtensions
 {
-    /// <summary>Registers the six v1 extractors and binds their settings. Use together with <c>AddTextExtraction</c>.</summary>
+    /// <summary>Registers the built-in extractors and binds their settings. Use together with <c>AddTextExtraction</c>.</summary>
     public static IServiceCollection AddDefaultExtractors(this IServiceCollection services)
     {
         ContentProbe.EnsureCodePages();
@@ -21,6 +21,7 @@ public static class ServiceCollectionExtensions
             .AddTextExtractor<PdfTextExtractor>()
             .AddTextExtractor<DocxTextExtractor>()
             .AddTextExtractor<XlsxTextExtractor>()
+            .AddTextExtractor<XlsTextExtractor>()
             .AddTextExtractor<HtmlTextExtractor>()
             .AddTextExtractor<XmlTextExtractor>()
             .AddTextExtractor<PlainTextExtractor>();

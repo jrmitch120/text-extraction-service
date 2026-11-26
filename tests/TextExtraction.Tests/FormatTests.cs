@@ -258,6 +258,63 @@ public sealed class FormatTests : IDisposable
         await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.XlsxTruncated, "truncated.xlsx"));
     }
 
+    // ---------- Legacy Excel ----------
+
+    [Fact]
+    public async Task Xls_extracts_the_same_text_as_its_xlsx_equivalent()
+    {
+        var xlsx = await _pipeline.ExtractAsync(Samples.XlsxNormal, "sales.xlsx");
+        var xls = await _pipeline.ExtractAsync(Samples.XlsNormal, "sales.xls");
+
+        Assert.Equal(ExtractionStatus.Succeeded, xls.Status);
+        Assert.Equal("xls", xls.FormatId);
+        Assert.Equal(SalesSheet, xls.Segments[0].Text);
+        Assert.Equal(xlsx.Segments, xls.Segments);
+        Assert.Equal(xlsx.Text, xls.Text);
+        Assert.Empty(xls.Warnings);
+
+        // Document properties are not read from the legacy format.
+        Assert.Equal(DocumentMetadata.None, xls.Metadata);
+    }
+
+    [Fact]
+    public async Task Xls_hidden_sheets_follow_the_xlsx_setting()
+    {
+        using var pipeline = new InProcessPipeline(new() { ["Extraction:Xlsx:IncludeHiddenSheets"] = "false" });
+        var result = await pipeline.ExtractAsync(Samples.XlsNormal, "sales.xls");
+        Assert.Equal(["Sales", "Notes"], result.Segments.Select(s => s.Label));
+        Assert.DoesNotContain("hidden sheet value", result.Text);
+    }
+
+    [Fact]
+    public async Task Xls_empty_workbook_is_empty()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.XlsEmpty, "empty.xls");
+        Assert.Equal(ExtractionStatus.Empty, result.Status);
+        Assert.Equal(string.Empty, result.Text);
+        Assert.Single(result.Segments);
+    }
+
+    [Fact]
+    public async Task Xls_protected_only_by_the_default_password_is_read()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.XlsDefaultPassword, "protected.xls");
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("structure protected cell\n" + Samples.NonAscii, result.Segments.Single().Text);
+    }
+
+    [Fact]
+    public async Task Xls_failures_are_mapped()
+    {
+        await Assert.ThrowsAsync<PasswordProtectedException>(() => _pipeline.ExtractAsync(Samples.XlsPasswordProtected, "locked.xls"));
+        await Assert.ThrowsAsync<PasswordProtectedException>(() => _pipeline.ExtractAsync(Samples.XlsPasswordProtected, "locked.xlsx"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.XlsCorrupt, "broken.xls"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.XlsTruncated, "truncated.xls"));
+
+        // Another kind of compound file under the .xls name is not a workbook.
+        await Assert.ThrowsAsync<UnsupportedFileTypeException>(() => _pipeline.ExtractAsync(Samples.DocxPasswordProtected, "letter.xls"));
+    }
+
     // ---------- HTML ----------
 
     [Fact]
@@ -397,7 +454,7 @@ public sealed class FormatTests : IDisposable
 
     public static TheoryData<string, string> NormalFixtures => new()
     {
-        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
+        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "xls", "a.xls" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
     };
 
     [Theory]

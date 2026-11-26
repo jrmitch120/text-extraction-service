@@ -40,7 +40,7 @@ public sealed class ApiTests : IDisposable
 
     public static TheoryData<string, string, int> NormalFiles => new()
     {
-        { "pdf", "contract.pdf", 3 }, { "docx", "report.docx", 1 }, { "xlsx", "sales.xlsx", 3 },
+        { "pdf", "contract.pdf", 3 }, { "docx", "report.docx", 1 }, { "xlsx", "sales.xlsx", 3 }, { "xls", "sales.xls", 3 },
         { "html", "menu.html", 1 }, { "xml", "catalog.xml", 1 }, { "text", "notes.txt", 1 },
     };
 
@@ -255,6 +255,7 @@ public sealed class ApiTests : IDisposable
         await AssertProblemAsync(Samples.PlainZip, "archive.docx", HttpStatusCode.UnsupportedMediaType, "unsupported_file_type");
         await AssertProblemAsync(Samples.PlainZip, "archive.xlsx", HttpStatusCode.UnsupportedMediaType, "unsupported_file_type");
         await AssertProblemAsync(Samples.DocxPasswordProtected, "legacy.doc", HttpStatusCode.UnsupportedMediaType, "unsupported_file_type");
+        await AssertProblemAsync(Samples.DocxPasswordProtected, "not-a-workbook.xls", HttpStatusCode.UnsupportedMediaType, "unsupported_file_type");
     }
 
     [Fact]
@@ -264,6 +265,7 @@ public sealed class ApiTests : IDisposable
         await AssertProblemAsync(Samples.DocxPasswordProtected, "locked.docx", HttpStatusCode.UnprocessableEntity, "password_protected");
         await AssertProblemAsync(Samples.XlsxPasswordProtected, "locked.xlsx", HttpStatusCode.UnprocessableEntity, "password_protected");
         await AssertProblemAsync(Samples.XlsxPasswordProtected, "locked.xlsm", HttpStatusCode.UnprocessableEntity, "password_protected");
+        await AssertProblemAsync(Samples.XlsPasswordProtected, "locked.xls", HttpStatusCode.UnprocessableEntity, "password_protected");
     }
 
     [Fact]
@@ -274,6 +276,8 @@ public sealed class ApiTests : IDisposable
         await AssertProblemAsync(Samples.DocxTruncated, "truncated.docx", HttpStatusCode.UnprocessableEntity, "corrupt_file");
         await AssertProblemAsync(Samples.XlsxCorrupt, "broken.xlsx", HttpStatusCode.UnprocessableEntity, "corrupt_file");
         await AssertProblemAsync(Samples.XlsxTruncated, "truncated.xlsx", HttpStatusCode.UnprocessableEntity, "corrupt_file");
+        await AssertProblemAsync(Samples.XlsCorrupt, "broken.xls", HttpStatusCode.UnprocessableEntity, "corrupt_file");
+        await AssertProblemAsync(Samples.XlsTruncated, "truncated.xls", HttpStatusCode.UnprocessableEntity, "corrupt_file");
         await AssertProblemAsync(Samples.XmlMalformed, "broken.xml", HttpStatusCode.UnprocessableEntity, "corrupt_file");
         await AssertProblemAsync(Samples.XmlExternalEntity(Path.Combine(Path.GetTempPath(), "does-not-matter.txt")), "xxe.xml", HttpStatusCode.UnprocessableEntity, "corrupt_file");
     }
@@ -475,7 +479,7 @@ public sealed class ApiTests : IDisposable
     {
         var body = await _api.CreateClient().GetStringAsync("/v1/formats");
         Assert.Equal(
-            """[{"format":"pdf","extensions":[".pdf"]},{"format":"docx","extensions":[".docx"]},{"format":"xlsx","extensions":[".xlsx",".xlsm"]},{"format":"html","extensions":[".html",".htm",".xhtml"]},{"format":"xml","extensions":[".xml"]},{"format":"text","extensions":[".txt",".md",".markdown"]}]""",
+            """[{"format":"pdf","extensions":[".pdf"]},{"format":"docx","extensions":[".docx"]},{"format":"xlsx","extensions":[".xlsx",".xlsm"]},{"format":"xls","extensions":[".xls"]},{"format":"html","extensions":[".html",".htm",".xhtml"]},{"format":"xml","extensions":[".xml"]},{"format":"text","extensions":[".txt",".md",".markdown"]}]""",
             body);
     }
 
@@ -492,7 +496,7 @@ public sealed class ApiTests : IDisposable
         Assert.Equal("document", body.GetProperty("segments")[0].GetProperty("kind").GetString());
 
         var formats = JsonDocument.Parse(await api.CreateClient().GetStringAsync("/v1/formats")).RootElement.EnumerateArray().ToArray();
-        Assert.Equal(7, formats.Length);
+        Assert.Equal(8, formats.Length);
         Assert.Equal("""{"format":"note","extensions":[".note"]}""", formats[^1].GetRawText());
 
         // The pipeline's limits apply to it too.

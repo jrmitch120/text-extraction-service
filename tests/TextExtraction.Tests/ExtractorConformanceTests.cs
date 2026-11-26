@@ -150,6 +150,17 @@ public sealed class XlsxConformanceTests : ExtractorConformanceTests
     protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["xlsx"];
 }
 
+public sealed class XlsConformanceTests : ExtractorConformanceTests
+{
+    protected override ITextExtractor CreateExtractor() => new XlsTextExtractor(Microsoft.Extensions.Options.Options.Create(new XlsxExtractorOptions()));
+
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["xls"];
+
+    // Encrypted modern Office files share the compound-file signature but hold no workbook stream.
+    protected override IEnumerable<byte[]> ForeignFixtures =>
+        base.ForeignFixtures.Append(Samples.DocxPasswordProtected).Append(Samples.XlsxPasswordProtected);
+}
+
 public sealed class HtmlConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new HtmlTextExtractor();
