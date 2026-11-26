@@ -5,7 +5,7 @@ using TextExtraction.Core;
 namespace TextExtraction.Extractors;
 
 /// <summary>
-/// Word documents: body, footnotes, endnotes, then each distinct header and footer, as one segment.
+/// Word documents and templates, with or without macros: body, footnotes, endnotes, then each distinct header and footer, as one segment.
 /// Parts are read forward-only, so memory does not grow with the size of the document.
 /// </summary>
 public sealed class DocxTextExtractor : ITextExtractor
@@ -17,7 +17,7 @@ public sealed class DocxTextExtractor : ITextExtractor
 
     public string FormatId => "docx";
 
-    public IReadOnlyCollection<string> FileExtensions { get; } = [".docx"];
+    public IReadOnlyCollection<string> FileExtensions { get; } = [".docx", ".docm", ".dotx", ".dotm"];
 
     public DetectionMode Detection => DetectionMode.Signature;
 

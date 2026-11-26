@@ -405,6 +405,252 @@ public sealed class FormatTests : IDisposable
         await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.PptxTruncated, "truncated.pptx"));
     }
 
+    // ---------- Office variants ----------
+
+    [Theory]
+    [InlineData("docx", "letter.dotx")]
+    [InlineData("docx", "letter.docm")]
+    [InlineData("docx", "letter.dotm")]
+    [InlineData("xlsx", "sales.xltx")]
+    [InlineData("xlsx", "sales.xltm")]
+    [InlineData("pptx", "deck.potx")]
+    [InlineData("pptx", "deck.potm")]
+    public async Task Office_templates_and_macro_variants_are_listed_extensions(string format, string fileName)
+    {
+        var result = await _pipeline.ExtractAsync(Samples.ByFormat[format][0], fileName);
+        Assert.Equal(format, result.FormatId);
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public async Task Office_files_saved_as_templates_or_with_macros_are_read()
+    {
+        var dotx = await _pipeline.ExtractAsync(Samples.DotxTemplate, "letter.dotx");
+        Assert.Equal(("docx", "Template body text"), (dotx.FormatId, dotx.Text));
+
+        var docm = await _pipeline.ExtractAsync(Samples.DocmDocument, "letter.docm");
+        Assert.Equal(("docx", "Macro document body text"), (docm.FormatId, docm.Text));
+
+        var xlsx = await _pipeline.ExtractAsync(Samples.XlsxNormal, "sales.xlsx");
+        var xltx = await _pipeline.ExtractAsync(Samples.XltxTemplate, "sales.xltx");
+        Assert.Equal("xlsx", xltx.FormatId);
+        Assert.Equal(xlsx.Segments, xltx.Segments);
+
+        var potx = await _pipeline.ExtractAsync(Samples.PotxTemplate, "deck.potx");
+        Assert.Equal(("pptx", "Template slide"), (potx.FormatId, potx.Text));
+
+        Assert.All(new[] { dotx, docm, xltx, potx }, r => Assert.Empty(r.Warnings));
+    }
+
+    [Fact]
+    public async Task Xlsb_binary_workbooks_are_read_by_the_excel_extractor()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.XlsbValues, "values.xlsb");
+
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("xlsx", result.FormatId);
+        Assert.Equal(["Sheet1", "Sheet2", "Sheet3"], result.Segments.Select(s => s.Label));
+        Assert.StartsWith(
+            "1\t1.02\t2009-05-11\t1\tnext value is null\t2009-05-07 11:01:02\n" +
+            "2\t2.04\t2009-05-18\t1\t2009-05-08 11:01:02\n",
+            result.Segments[0].Text);
+        Assert.Equal(30, result.Segments[0].Text.Split('\n').Length);
+        Assert.Equal(string.Empty, result.Segments[1].Text);
+        Assert.Empty(result.Warnings);
+
+        var unicode = await _pipeline.ExtractAsync(Samples.XlsbUnicode, "unicode.xlsb");
+        Assert.Contains("éЗ\tàç\tţş\thj\tЕЖЗ\taaaa", unicode.Text);
+        Assert.Contains("ةةلك", unicode.Text);
+        Assert.NotNull(unicode.Metadata.ModifiedUtc);
+    }
+
+    // ---------- OpenDocument ----------
+
+    [Fact]
+    public async Task Odt_returns_body_then_notes_then_headers_and_footers()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.OdtNormal, "report.odt");
+
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("odt", result.FormatId);
+        var segment = Assert.Single(result.Segments);
+        Assert.Equal(SegmentKind.Document, segment.Kind);
+        Assert.Equal(
+            "Quarterly report\n" +
+            "Revenue grew strongly across regions.\n" +
+            "Price: 250\n" +
+            "second line\n" +
+            "Body with a note that continues.\n" +
+            "Reviewed text.\n" +
+            "First item\n" +
+            "Second item\n" +
+            "Before the box\n" +
+            "Inside the box\n\n" +
+            "After the image\n" +
+            "Name\tQuantity\n" +
+            "Widget large\tseven\n\n" +
+            "Last body paragraph\n" +
+            "Footnote text here\n" +
+            "Confidential header\n" +
+            "Page 1",
+            result.Text);
+        Assert.Empty(result.Warnings);
+
+        // Tracked deletions, comments, picture data and descriptions are left out.
+        Assert.DoesNotContain("secret", result.Text);
+        Assert.Equal(
+            new DocumentMetadata("Quarterly report", "Jane Doe", new DateTimeOffset(2026, 3, 2, 14, 11, 9, TimeSpan.Zero), new DateTimeOffset(2026, 3, 4, 9, 30, 0, TimeSpan.Zero), null),
+            result.Metadata);
+    }
+
+    [Fact]
+    public async Task Odt_templates_and_loosely_packaged_files_are_recognized()
+    {
+        var template = await _pipeline.ExtractAsync(Samples.OttTemplate, "letter.ott");
+        Assert.Equal(("odt", "Template body text"), (template.FormatId, template.Text));
+        Assert.Empty(template.Warnings);
+
+        var unordered = await _pipeline.ExtractAsync(Samples.OdtUnordered, "noextension");
+        Assert.Equal(("odt", "Unordered package text"), (unordered.FormatId, unordered.Text));
+
+        var empty = await _pipeline.ExtractAsync(Samples.OdtEmpty, "empty.odt");
+        Assert.Equal(ExtractionStatus.Empty, empty.Status);
+    }
+
+    [Fact]
+    public async Task Ods_matches_its_xlsx_equivalent_using_stored_values_not_displayed_ones()
+    {
+        var xlsx = await _pipeline.ExtractAsync(Samples.XlsxNormal, "sales.xlsx");
+        var ods = await _pipeline.ExtractAsync(Samples.OdsNormal, "sales.ods");
+
+        Assert.Equal(ExtractionStatus.Succeeded, ods.Status);
+        Assert.Equal("ods", ods.FormatId);
+        Assert.Equal(SalesSheet, ods.Segments[0].Text);
+        Assert.Equal(xlsx.Segments, ods.Segments);
+        Assert.Equal(xlsx.Text, ods.Text);
+        Assert.Equal(xlsx.Metadata, ods.Metadata);
+        Assert.Empty(ods.Warnings);
+        Assert.DoesNotContain("secret", ods.Text);
+    }
+
+    [Fact]
+    public async Task Ods_repeated_cells_and_rows_are_expanded_and_typed_values_formatted()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.OdsRepeats, "grid.ods");
+        Assert.Equal(
+            "Header\n" +
+            "x\tx\nx\tx\nx\tx\n" +
+            "merged\tafter\n" +
+            "14:30:00\t0.5\t19.99\n" +
+            "line one\nline two\t" + Samples.NonAscii,
+            result.Segments.Single().Text);
+    }
+
+    [Fact]
+    public async Task Ods_hidden_sheets_follow_the_xlsx_setting_and_an_empty_workbook_is_empty()
+    {
+        using var pipeline = new InProcessPipeline(new() { ["Extraction:Xlsx:IncludeHiddenSheets"] = "false" });
+        var result = await pipeline.ExtractAsync(Samples.OdsNormal, "sales.ods");
+        Assert.Equal(["Sales", "Notes"], result.Segments.Select(s => s.Label));
+        Assert.DoesNotContain("hidden sheet value", result.Text);
+
+        var empty = await _pipeline.ExtractAsync(Samples.OdsEmpty, "empty.ods");
+        Assert.Equal(ExtractionStatus.Empty, empty.Status);
+        Assert.Single(empty.Segments);
+    }
+
+    [Fact]
+    public async Task Odp_returns_one_segment_per_slide_with_notes()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.OdpNormal, "deck.odp");
+
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("odp", result.FormatId);
+        Assert.All(result.Segments, s => Assert.Equal(SegmentKind.Slide, s.Kind));
+        Assert.Equal([1, 2, 3], result.Segments.Select(s => s.Index));
+        Assert.Equal(["Quarterly review", "Results", null], result.Segments.Select(s => s.Label));
+        Assert.Equal(Slide1, result.Segments[0].Text);
+        Assert.Equal(
+            "Results\nRevenue grew\nCosts fell\n" +
+            "Region\tRevenue\n" +
+            "North and East\t1200\n" +
+            "Grouped text\nShape text",
+            result.Segments[1].Text);
+        Assert.Equal("hidden slide text\n" + Samples.NonAscii + "\nhidden slide note", result.Segments[2].Text);
+        Assert.Empty(result.Warnings);
+        Assert.DoesNotContain("41", result.Text);
+        Assert.DoesNotContain("42", result.Text);
+        Assert.DoesNotContain("secret", result.Text);
+        Assert.Equal(
+            new DocumentMetadata("Quarterly review deck", "Jane Doe", null, new DateTimeOffset(2026, 4, 1, 10, 0, 0, TimeSpan.Zero), null),
+            result.Metadata);
+    }
+
+    [Fact]
+    public async Task Odp_follows_the_pptx_settings_and_the_page_limit()
+    {
+        using var pipeline = new InProcessPipeline(new()
+        {
+            ["Extraction:Pptx:IncludeSpeakerNotes"] = "false",
+            ["Extraction:Pptx:IncludeHiddenSlides"] = "false",
+        });
+        var result = await pipeline.ExtractAsync(Samples.OdpNormal, "deck.odp");
+        Assert.Equal([1, 2], result.Segments.Select(s => s.Index));
+        Assert.Equal("Quarterly\nreview\nPrepared by Finance\nFooter text", result.Segments[0].Text);
+        Assert.DoesNotContain("hidden slide", result.Text);
+
+        using var limited = new InProcessPipeline(new() { ["Extraction:MaxPages"] = "2" });
+        var ex = await Assert.ThrowsAsync<LimitExceededException>(() => limited.ExtractAsync(Samples.OdpNormal, "deck.odp"));
+        Assert.Equal(LimitKind.Pages, ex.Limit);
+
+        var empty = await _pipeline.ExtractAsync(Samples.OdpEmpty, "empty.odp");
+        Assert.Equal(ExtractionStatus.Empty, empty.Status);
+    }
+
+    [Fact]
+    public async Task OpenDocument_failures_are_mapped()
+    {
+        await Assert.ThrowsAsync<PasswordProtectedException>(() => _pipeline.ExtractAsync(Samples.OdtPasswordProtected, "locked.odt"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.OdtCorrupt, "broken.odt"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.OdtTruncated, "truncated.odt"));
+
+        // The declared type decides, not the extension: a spreadsheet named .odt is still a spreadsheet.
+        var misnamed = await _pipeline.ExtractAsync(Samples.OdsNormal, "sales.odt");
+        Assert.Equal("ods", misnamed.FormatId);
+        Assert.Single(misnamed.Warnings);
+    }
+
+    // ---------- SVG and other text files ----------
+
+    [Fact]
+    public async Task Svg_returns_its_text_without_scripts_or_styles()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.SvgDrawing, "chart.svg");
+        Assert.Equal("xml", result.FormatId);
+        Assert.Equal("Sales chart\nRevenue by region\nNorth\n1200\nSouth 800", result.Text);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Theory]
+    [InlineData("data.json")]
+    [InlineData("events.jsonl")]
+    [InlineData("config.yaml")]
+    [InlineData("config.yml")]
+    [InlineData("settings.toml")]
+    [InlineData("settings.ini")]
+    [InlineData("app.cfg")]
+    [InlineData("app.conf")]
+    [InlineData("server.LOG")]
+    [InlineData("readme.rst")]
+    public async Task Other_text_files_are_returned_as_they_are(string fileName)
+    {
+        var result = await _pipeline.ExtractAsync(Samples.Json, fileName);
+        Assert.Equal("text", result.FormatId);
+        Assert.Equal(Samples.JsonContent, result.Text);
+        Assert.Empty(result.Warnings);
+    }
+
     // ---------- CSV ----------
 
     [Fact]
@@ -594,7 +840,7 @@ public sealed class FormatTests : IDisposable
 
     public static TheoryData<string, string> NormalFixtures => new()
     {
-        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "xls", "a.xls" }, { "pptx", "a.pptx" }, { "csv", "a.csv" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
+        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "xls", "a.xls" }, { "pptx", "a.pptx" }, { "odt", "a.odt" }, { "ods", "a.ods" }, { "odp", "a.odp" }, { "csv", "a.csv" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
     };
 
     [Theory]

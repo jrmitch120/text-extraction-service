@@ -175,6 +175,27 @@ public sealed class CsvConformanceTests : ExtractorConformanceTests
     protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["csv"];
 }
 
+public sealed class OdtConformanceTests : ExtractorConformanceTests
+{
+    protected override ITextExtractor CreateExtractor() => new OdtTextExtractor();
+
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["odt"];
+}
+
+public sealed class OdsConformanceTests : ExtractorConformanceTests
+{
+    protected override ITextExtractor CreateExtractor() => new OdsTextExtractor(Microsoft.Extensions.Options.Options.Create(new XlsxExtractorOptions()));
+
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["ods"];
+}
+
+public sealed class OdpConformanceTests : ExtractorConformanceTests
+{
+    protected override ITextExtractor CreateExtractor() => new OdpTextExtractor(Microsoft.Extensions.Options.Options.Create(new PptxExtractorOptions()));
+
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["odp"];
+}
+
 public sealed class HtmlConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new HtmlTextExtractor();

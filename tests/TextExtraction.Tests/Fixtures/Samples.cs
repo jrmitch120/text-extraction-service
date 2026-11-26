@@ -186,6 +186,20 @@ internal static class Samples
     public static readonly byte[] ZipBomb = Zip(
         [.. PackageScaffold("word/document.xml", DocxContentType), ("word/document.xml", new byte[32 * 1024 * 1024])]);
 
+    /// <summary>A workbook in Excel's binary format, written by Excel. From the ExcelDataReader test data (MIT).</summary>
+    public static byte[] XlsbValues => File("values.xlsb");
+
+    /// <summary>Written by Excel, with Cyrillic, Romanian and Arabic text. From the ExcelDataReader test data (MIT).</summary>
+    public static byte[] XlsbUnicode => File("unicode.xlsb");
+
+    /// <summary>The normal workbook saved as a template, which differs in its content type.</summary>
+    public static readonly byte[] XltxTemplate = Xlsx(Workbook, documentType: DocumentFormat.OpenXml.SpreadsheetDocumentType.Template);
+
+    /// <summary>A Word template and a macro-enabled document: the same parts under other content types.</summary>
+    public static readonly byte[] DotxTemplate = Docx(P("Template body text"), type: DocumentFormat.OpenXml.WordprocessingDocumentType.Template);
+
+    public static readonly byte[] DocmDocument = Docx(P("Macro document body text"), type: DocumentFormat.OpenXml.WordprocessingDocumentType.MacroEnabledDocument);
+
     // ---------- PowerPoint ----------
 
     private static readonly string SlideTable =
@@ -224,6 +238,8 @@ internal static class Samples
         d.PackageProperties.Modified = new DateTime(2026, 4, 1, 10, 0, 0, DateTimeKind.Utc);
     });
 
+    public static readonly byte[] PotxTemplate = Pptx([new(Shape("title", "Template slide"))], type: DocumentFormat.OpenXml.PresentationDocumentType.Template);
+
     public static readonly byte[] PptxNonAscii = Pptx([new(Shape("title", NonAscii))]);
 
     /// <summary>One slide holding a picture-less, text-less shape.</summary>
@@ -235,6 +251,175 @@ internal static class Samples
 
     /// <summary>A sound package in which one slide is cut off mid-element.</summary>
     public static readonly byte[] PptxCorrupt = Repack(PptxNormal, (name, content) => name.EndsWith("slide2.xml") ? content[..(content.Length / 2)] : content);
+
+    // ---------- OpenDocument ----------
+
+    private const string OdtBody =
+        "<text:sequence-decls><text:sequence-decl text:display-outline-level=\"0\" text:name=\"Illustration\"/></text:sequence-decls>" +
+        "<text:tracked-changes><text:changed-region text:id=\"ct1\"><text:deletion><office:change-info><dc:creator>Editor</dc:creator>" +
+            "<dc:date>2026-03-01T10:00:00</dc:date></office:change-info><text:p>deletedsecret</text:p></text:deletion></text:changed-region></text:tracked-changes>" +
+        "<text:h text:outline-level=\"1\">Quarterly report</text:h>" +
+        "<text:p>  Revenue <text:span text:style-name=\"T1\">grew</text:span> <text:span>strongly</text:span>\n      across   regions.</text:p>" +
+        "<text:p>Price:<text:s/>250<text:line-break/>second line</text:p>" +
+        "<text:p>Body with a note<text:note text:id=\"ftn1\" text:note-class=\"footnote\"><text:note-citation>7</text:note-citation>" +
+            "<text:note-body><text:p>Footnote text here</text:p></text:note-body></text:note> that continues.</text:p>" +
+        "<text:p>Reviewed<office:annotation office:name=\"c1\"><dc:creator>Reviewer</dc:creator><text:p>commentsecret</text:p></office:annotation> text" +
+            "<text:change text:change-id=\"ct1\"/>.</text:p>" +
+        "<text:list><text:list-item><text:p>First item</text:p></text:list-item><text:list-item><text:p>Second item</text:p></text:list-item></text:list>" +
+        "<text:p>Before the box<draw:frame draw:name=\"Frame1\"><draw:text-box><text:p>Inside the box</text:p></draw:text-box></draw:frame></text:p>" +
+        "<text:p><draw:frame draw:name=\"Image1\"><draw:image><office:binary-data>aW1hZ2VzZWNyZXQ=</office:binary-data></draw:image>" +
+            "<svg:title>titlesecret</svg:title><svg:desc>descsecret</svg:desc></draw:frame>After the image</text:p>" +
+        "<table:table table:name=\"Table1\"><table:table-column table:number-columns-repeated=\"2\"/>" +
+            "<table:table-row><table:table-cell><text:p>Name</text:p></table:table-cell><table:table-cell><text:p>Quantity</text:p></table:table-cell></table:table-row>" +
+            "<table:table-row><table:table-cell><text:p>Widget</text:p><text:p>large</text:p></table:table-cell><table:table-cell><text:p>seven</text:p></table:table-cell></table:table-row>" +
+        "</table:table>" +
+        "<text:p/>" +
+        "<text:p>Last body paragraph</text:p>";
+
+    public static readonly byte[] OdtNormal = Odf("text", OdtBody,
+        masterStylesXml:
+            "<style:master-page style:name=\"Standard\"><style:header><text:p>Confidential header</text:p></style:header>" +
+            "<style:header-left><text:p>Confidential header</text:p></style:header-left>" +
+            "<style:footer><text:p>Page <text:page-number text:select-page=\"current\">1</text:page-number></text:p></style:footer></style:master-page>",
+        metaXml:
+            "<dc:title>Quarterly report</dc:title><meta:initial-creator>Jane Doe</meta:initial-creator><dc:creator>Last Editor</dc:creator>" +
+            "<meta:creation-date>2026-03-02T14:11:09.123456789</meta:creation-date><dc:date>2026-03-04T09:30:00Z</dc:date>");
+
+    public static readonly byte[] OdtNonAscii = Odf("text", TP(NonAscii));
+
+    public static readonly byte[] OdtEmpty = Odf("text", "<text:p/>");
+
+    /// <summary>A text template, which declares its own media type.</summary>
+    public static readonly byte[] OttTemplate = Odf("text", TP("Template body text"), template: true);
+
+    /// <summary>Breaks the packaging rule: the "mimetype" entry is compressed and comes last.</summary>
+    public static readonly byte[] OdtUnordered = Odf("text", TP("Unordered package text"), conforming: false);
+
+    /// <summary>Shaped like a password-protected document: the manifest describes the encryption and the content is unreadable.</summary>
+    public static readonly byte[] OdtPasswordProtected = Repack(
+        Odf("text", TP("plaintextsecret"), manifestXml:
+            "<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\">" +
+            "<manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"application/vnd.oasis.opendocument.text\"/>" +
+            "<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\" manifest:size=\"900\">" +
+            "<manifest:encryption-data manifest:checksum-type=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0#sha256-1k\" manifest:checksum=\"AAAA\">" +
+            "<manifest:algorithm manifest:algorithm-name=\"http://www.w3.org/2001/04/xmlenc#aes256-cbc\" manifest:initialisation-vector=\"AAAA\"/>" +
+            "<manifest:key-derivation manifest:key-derivation-name=\"PBKDF2\" manifest:key-size=\"32\" manifest:iteration-count=\"100000\" manifest:salt=\"AAAA\"/>" +
+            "</manifest:encryption-data></manifest:file-entry></manifest:manifest>"),
+        (name, content) => name == "content.xml" ? [.. Enumerable.Range(0, 900).Select(i => (byte)((i * 37) + 11))] : content,
+        storeFirst: true);
+
+    public static readonly byte[] OdtTruncated = OdtNormal[..^120];
+
+    /// <summary>A sound package whose content is cut off mid-element.</summary>
+    public static readonly byte[] OdtCorrupt = Repack(OdtNormal, (name, content) => name == "content.xml" ? content[..(content.Length / 2)] : content, storeFirst: true);
+
+    private static string OdsCell(string type, string attributes, string? displayed) =>
+        $"<table:table-cell office:value-type=\"{type}\" {attributes}>{(displayed is null ? string.Empty : TP(displayed))}</table:table-cell>";
+
+    private static string OdsText(string text) => OdsCell("string", string.Empty, text);
+
+    private static string OdsNumber(string value, string displayed) => OdsCell("float", $"office:value=\"{value}\"", displayed);
+
+    private const string OdsStyles =
+        "<style:style style:name=\"co1\" style:family=\"table-column\"><style:table-column-properties style:column-width=\"2cm\"/></style:style>" +
+        "<style:style style:name=\"ta1\" style:family=\"table\"><style:table-properties table:display=\"true\"/></style:style>" +
+        "<style:style style:name=\"ta2\" style:family=\"table\"><style:table-properties table:display=\"false\"/></style:style>";
+
+    /// <summary>The same workbook as <see cref="XlsxNormal"/>. The displayed values are in German formats; the stored ones must be used.</summary>
+    public static readonly byte[] OdsNormal = Odf("spreadsheet",
+        "<table:table table:name=\"Sales\" table:style-name=\"ta1\"><table:table-column table:style-name=\"co1\" table:number-columns-repeated=\"1024\"/>" +
+            "<table:table-row>" + OdsText("Region") + OdsText("Date") + OdsText("Units") + OdsText("Revenue") + OdsText("Shipped") + "</table:table-row>" +
+            "<table:table-row>" + OdsText("North") + OdsCell("date", "office:date-value=\"2026-03-02\"", "02.03.26") + OdsNumber("1234567", "1.234.567") +
+                OdsNumber("1234.5", "1.234,50") + OdsCell("boolean", "office:boolean-value=\"true\"", "WAHR") + "</table:table-row>" +
+            "<table:table-row>" + OdsText("South") + OdsCell("date", "office:date-value=\"2026-03-04T14:30:00\"", "04.03.26 14:30") + OdsNumber("12", "12") +
+                OdsNumber("0.125", "0,125") + OdsCell("boolean", "office:boolean-value=\"false\"", "FALSCH") + "</table:table-row>" +
+            "<table:table-row><table:table-cell table:number-columns-repeated=\"1024\"/></table:table-row>" +
+            "<table:table-row>" + OdsText("Total") + "<table:table-cell/>" +
+                OdsCell("float", "table:formula=\"of:=SUM([.C2:.C3])\" office:value=\"1234579\"", "1.234.579") +
+                OdsCell("string", "table:formula=\"of:=[.C2]/0\" office:string-value=\"\" calcext:value-type=\"error\"", "#DIV/0!") +
+                OdsCell("string", "table:formula=\"of:=UPPER(&quot;done&quot;)\" office:string-value=\"DONE\"", "DONE") + "</table:table-row>" +
+            "<table:table-row>" + OdsText("Broken") + OdsCell("string", "table:formula=\"of:=NA()\" calcext:value-type=\"error\"", "#N/A") +
+                "<table:table-cell table:number-columns-repeated=\"1022\"/></table:table-row>" +
+            "<table:table-row table:number-rows-repeated=\"1048570\"><table:table-cell table:number-columns-repeated=\"1024\"/></table:table-row>" +
+        "</table:table>" +
+        "<table:table table:name=\"Notes\" table:style-name=\"ta1\">" +
+            "<table:table-row><table:table-cell office:value-type=\"string\"><office:annotation><dc:creator>Reviewer</dc:creator><text:p>commentsecret</text:p></office:annotation>" +
+                "<text:p>Second sheet note</text:p></table:table-cell></table:table-row>" +
+            "<table:table-row>" + OdsText(NonAscii) + "</table:table-row></table:table>" +
+        "<table:table table:name=\"Hidden data\" table:style-name=\"ta2\"><table:table-row>" + OdsText("hidden sheet value") + "</table:table-row></table:table>",
+        automaticStylesXml: OdsStyles,
+        metaXml: "<dc:title>Sales workbook</dc:title><meta:initial-creator>John Roe</meta:initial-creator><meta:creation-date>2026-01-15T08:00:00Z</meta:creation-date>");
+
+    /// <summary>Repeated cells and rows, a merged cell, a time, a percentage and a cell of two paragraphs.</summary>
+    public static readonly byte[] OdsRepeats = Odf("spreadsheet",
+        "<table:table table:name=\"Grid\">" +
+            "<table:table-header-rows><table:table-row>" + OdsText("Header") + "</table:table-row></table:table-header-rows>" +
+            "<table:table-row table:number-rows-repeated=\"3\"><table:table-cell table:number-columns-repeated=\"2\" office:value-type=\"string\"><text:p>x</text:p></table:table-cell></table:table-row>" +
+            "<table:table-row><table:table-cell table:number-columns-spanned=\"2\" office:value-type=\"string\"><text:p>merged</text:p></table:table-cell><table:covered-table-cell/>" + OdsText("after") + "</table:table-row>" +
+            "<table:table-row>" + OdsCell("time", "office:time-value=\"PT14H30M00S\"", "14:30") + OdsCell("percentage", "office:value=\"0.5\"", "50 %") +
+                OdsCell("currency", "office:currency=\"EUR\" office:value=\"19.99\"", "19,99 EUR") + "</table:table-row>" +
+            "<table:table-row><table:table-cell office:value-type=\"string\"><text:p>line one</text:p><text:p>line two</text:p></table:table-cell>" + OdsText(NonAscii) + "</table:table-row>" +
+        "</table:table>");
+
+    public static readonly byte[] OdsEmpty = Odf("spreadsheet",
+        "<table:table table:name=\"Sheet1\"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>");
+
+    private static string OdpFrame(string? placeholder, string contentXml) =>
+        $"<draw:frame{(placeholder is null ? string.Empty : $" presentation:class=\"{placeholder}\"")} svg:width=\"10cm\" svg:height=\"2cm\"><draw:text-box>{contentXml}</draw:text-box></draw:frame>";
+
+    private const string OdpStyles =
+        "<style:style style:name=\"dp1\" style:family=\"drawing-page\"><style:drawing-page-properties presentation:display-footer=\"true\"/></style:style>" +
+        "<style:style style:name=\"dp2\" style:family=\"drawing-page\"><style:drawing-page-properties presentation:visibility=\"hidden\"/></style:style>";
+
+    /// <summary>The same deck as <see cref="PptxNormal"/>, apart from the shapes only one of the formats has.</summary>
+    public static readonly byte[] OdpNormal = Odf("presentation",
+        "<draw:page draw:name=\"page1\" draw:style-name=\"dp1\">" +
+            OdpFrame("title", "<text:p>Quarterly<text:line-break/>review</text:p>") +
+            OdpFrame("subtitle", TP("Prepared by Finance")) +
+            OdpFrame("page-number", "<text:p><text:page-number>41</text:page-number></text:p>") +
+            OdpFrame("date-time", TP("datesecret")) +
+            OdpFrame("footer", TP("Footer text")) +
+            "<presentation:notes draw:style-name=\"dp1\"><draw:page-thumbnail draw:page-number=\"1\" presentation:class=\"page\"/>" +
+                OdpFrame("notes", TP("Greet the audience") + TP("Mention the audit")) + OdpFrame("page-number", TP("42")) + OdpFrame(null, TP("notespagesecret")) +
+            "</presentation:notes>" +
+        "</draw:page>" +
+        "<draw:page draw:name=\"page2\" draw:style-name=\"dp1\">" +
+            OdpFrame("title", TP("Results")) +
+            OdpFrame("outline", "<text:list><text:list-item><text:p>Revenue grew</text:p></text:list-item><text:list-item><text:p>Costs fell</text:p></text:list-item></text:list>") +
+            "<draw:frame svg:width=\"10cm\" svg:height=\"2cm\"><table:table><table:table-column/><table:table-column/>" +
+                "<table:table-row><table:table-cell><text:p>Region</text:p></table:table-cell><table:table-cell><text:p>Revenue</text:p></table:table-cell></table:table-row>" +
+                "<table:table-row><table:table-cell><text:p>North</text:p><text:p>and East</text:p></table:table-cell><table:table-cell><text:p>1200</text:p></table:table-cell></table:table-row>" +
+            "</table:table></draw:frame>" +
+            "<draw:g>" + OdpFrame(null, TP("Grouped text")) + "</draw:g>" +
+            "<draw:custom-shape draw:name=\"Arrow\"><text:p>Shape text</text:p><draw:enhanced-geometry draw:type=\"right-arrow\"/></draw:custom-shape>" +
+            "<draw:frame svg:width=\"1cm\" svg:height=\"1cm\"><draw:image><office:binary-data>aW1hZ2VzZWNyZXQ=</office:binary-data></draw:image><svg:title>titlesecret</svg:title></draw:frame>" +
+        "</draw:page>" +
+        "<draw:page draw:name=\"page3\" draw:style-name=\"dp2\">" + OdpFrame(null, TP("hidden slide text") + TP(NonAscii)) +
+            "<presentation:notes>" + OdpFrame("notes", TP("hidden slide note")) + "</presentation:notes></draw:page>",
+        automaticStylesXml: OdpStyles,
+        metaXml: "<dc:title>Quarterly review deck</dc:title><dc:creator>Jane Doe</dc:creator><dc:date>2026-04-01T10:00:00Z</dc:date>");
+
+    public static readonly byte[] OdpNonAscii = Odf("presentation", "<draw:page draw:name=\"page1\">" + OdpFrame("title", TP(NonAscii)) + "</draw:page>");
+
+    public static readonly byte[] OdpEmpty = Odf("presentation", "<draw:page draw:name=\"page1\">" + OdpFrame("title", "<text:p/>") + "</draw:page>");
+
+    // ---------- SVG and other text ----------
+
+    public static readonly byte[] SvgDrawing = Utf8("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+        <svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">
+          <title>Sales chart</title>
+          <style>.label { fill: stylesecret; }</style>
+          <script type="text/javascript"><![CDATA[ var scriptsecret = 1; ]]></script>
+          <desc>Revenue by region</desc>
+          <g><text x="10" y="20">North <tspan>1200</tspan></text><text x="10" y="40">South 800</text></g>
+        </svg>
+        """.Trim());
+
+    public const string JsonContent = "{\n\"name\": \"Ada Lovelace\",\n\"tags\": [\"math\", \"engines\"]\n}";
+
+    public static readonly byte[] Json = Utf8(JsonContent);
 
     // ---------- CSV ----------
 
@@ -370,10 +555,13 @@ internal static class Samples
     public static IReadOnlyDictionary<string, byte[][]> ByFormat { get; } = new Dictionary<string, byte[][]>
     {
         ["pdf"] = [PdfNormal, PdfNonAscii, PdfTable, PdfEmpty, PdfImageOnly, PdfLigatures, PdfOwnerPasswordOnly],
-        ["docx"] = [DocxNormal, DocxNonAscii, DocxEmpty],
-        ["xlsx"] = [XlsxNormal, XlsmWithMacro, XlsxEmpty],
+        ["docx"] = [DocxNormal, DocxNonAscii, DocxEmpty, DotxTemplate, DocmDocument],
+        ["xlsx"] = [XlsxNormal, XlsmWithMacro, XlsxEmpty, XlsbValues, XlsbUnicode, XltxTemplate],
         ["xls"] = [XlsNormal, XlsDefaultPassword, XlsEmpty],
-        ["pptx"] = [PptxNormal, PptxNonAscii, PptxEmpty],
+        ["pptx"] = [PptxNormal, PptxNonAscii, PptxEmpty, PotxTemplate],
+        ["odt"] = [OdtNormal, OdtNonAscii, OdtEmpty, OttTemplate, OdtUnordered],
+        ["ods"] = [OdsNormal, OdsRepeats, OdsEmpty],
+        ["odp"] = [OdpNormal, OdpNonAscii, OdpEmpty],
         ["csv"] = [CsvNormal, CsvNonAscii, CsvSemicolons, Tsv, CsvWindows1252, CsvUtf16Bom],
         ["html"] = [HtmlNormal, HtmlNonAscii, HtmlMalformed, HtmlEmpty],
         ["xml"] = [XmlNormal, XmlNonAscii],

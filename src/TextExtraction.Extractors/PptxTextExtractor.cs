@@ -6,7 +6,7 @@ using TextExtraction.Core;
 namespace TextExtraction.Extractors;
 
 /// <summary>
-/// PowerPoint presentations and slide shows (.pptx, .pptm, .ppsx, .ppsm), one segment per slide in
+/// PowerPoint presentations, slide shows and templates (.pptx, .pptm, .ppsx, .ppsm, .potx, .potm), one segment per slide in
 /// presentation order, labelled with the slide title. Shape and table text, then the speaker notes.
 /// Parts are read forward-only; macros are never read.
 /// </summary>
@@ -26,7 +26,7 @@ public sealed class PptxTextExtractor(IOptions<PptxExtractorOptions> options) : 
 
     public string FormatId => "pptx";
 
-    public IReadOnlyCollection<string> FileExtensions { get; } = [".pptx", ".pptm", ".ppsx", ".ppsm"];
+    public IReadOnlyCollection<string> FileExtensions { get; } = [".pptx", ".pptm", ".ppsx", ".ppsm", ".potx", ".potm"];
 
     public DetectionMode Detection => DetectionMode.Signature;
 

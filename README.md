@@ -2,14 +2,14 @@
 
 A stateless .NET 10 service: send it a file, get back its full text, normalized and ready to store in a SQL Server full-text indexed column.
 
-Version 1 reads PDF, Word (`.docx`), Excel (`.xlsx`, `.xlsm` and legacy `.xls`), PowerPoint (`.pptx`), CSV, HTML, XML and plain text (including Markdown). It has no database, no cache and no authentication; the only disk use is a temporary copy of the upload, deleted before the response completes.
+It reads PDF, Word, Excel (including binary `.xlsb` and legacy `.xls`), PowerPoint, OpenDocument (`.odt`, `.ods`, `.odp`), CSV, HTML, XML and SVG, and plain text (Markdown, JSON, YAML, logs and the like). `GET /v1/formats` lists every accepted extension. It has no database, no cache and no authentication; the only disk use is a temporary copy of the upload, deleted before the response completes.
 
 ```text
 TextExtraction.sln
 Directory.Packages.props        exact, centrally pinned package versions
 src/
   TextExtraction.Core/          contracts, pipeline, registry, normalizer, options, exceptions
-  TextExtraction.Extractors/    Pdf, Docx, Xlsx, Xls, Pptx, Html, Xml, Csv and PlainText extractors
+  TextExtraction.Extractors/    Pdf, Docx, Xlsx, Xls, Pptx, Odt, Ods, Odp, Html, Xml, Csv and PlainText extractors
   TextExtraction.Api/           minimal API, DI wiring, health endpoints, Dockerfile
 tests/
   TextExtraction.Tests/         unit tests, API tests and fixtures
@@ -100,9 +100,9 @@ Errors are RFC 9457 problem details (`application/problem+json`) with a stable `
 
 ### How a file is identified
 
-Content decides first: PDF, Word, Excel and PowerPoint are recognized by signature whatever the file is called, so a PDF named `report.txt` is extracted as a PDF (with a warning). HTML, XML, CSV and plain text have no reliable signature, so they are chosen by file extension and then checked for plausibility. Send the real file name.
+Content decides first: PDF, Word, Excel, PowerPoint and OpenDocument files are recognized by signature whatever the file is called, so a PDF named `report.txt` is extracted as a PDF (with a warning). HTML, XML, CSV and plain text have no reliable signature, so they are chosen by file extension and then checked for plausibility. Send the real file name.
 
-A password-protected `.docx`, `.xlsx`, `.xlsm`, `.xls` or PowerPoint file returns `password_protected`. Legacy Office files, encrypted modern Office files and several other formats share one container format (the compound file): a container holding an Excel workbook is read as `xls` whatever it is called, and any other container returns `unsupported_file_type` unless its extension is that of a modern Word, Excel or PowerPoint file (legacy `.doc` and `.ppt`, for example, are unsupported).
+A password-protected Word, Excel, PowerPoint or OpenDocument file returns `password_protected`. Legacy Office files, encrypted modern Office files and several other formats share one container format (the compound file): a container holding an Excel workbook is read as `xls` whatever it is called, and any other container returns `unsupported_file_type` unless its extension is that of a modern Word, Excel or PowerPoint file (legacy `.doc` and `.ppt`, for example, are unsupported).
 
 ## Output guarantees
 
@@ -123,14 +123,17 @@ What each format returns:
 | Format | Segments | Notes |
 | --- | --- | --- |
 | `pdf` | One per page | Reading order is best-effort. Text in images, annotations, form values and attachments are not extracted. |
-| `docx` | One | Body, then footnotes, endnotes, and each distinct header and footer. Tracked insertions are included, deletions and comments are not. Table cells are tab-separated. |
-| `xlsx` | One per sheet, labelled with the sheet name | Cached values, never formula text. Dates as `yyyy-MM-dd` or `yyyy-MM-dd HH:mm:ss`; booleans as `TRUE`/`FALSE`; error cells skipped. Macros are never read. |
+| `docx` | One | `.docx`, `.docm`, `.dotx` and `.dotm`. Body, then footnotes, endnotes, and each distinct header and footer. Tracked insertions are included, deletions and comments are not. Table cells are tab-separated. |
+| `xlsx` | One per sheet, labelled with the sheet name | `.xlsx`, `.xlsm`, binary `.xlsb`, `.xltx` and `.xltm`. Cached values, never formula text. Dates as `yyyy-MM-dd` or `yyyy-MM-dd HH:mm:ss`; booleans as `TRUE`/`FALSE`; error cells skipped. Macros are never read. |
 | `xls` | One per sheet, labelled with the sheet name | Same text as `xlsx`. Excel 97-2003 files and the older Excel 5/95 format. Title, author and dates are not read, so `metadata` is empty. |
-| `pptx` | One per slide, labelled with the slide title | `.pptx`, `.pptm`, `.ppsx` and `.ppsm`. Slides in presentation order; `index` is the slide number. Text of shapes and tables (cells tab-separated), then the slide's speaker notes. Slide-number and date placeholders are left out. |
+| `pptx` | One per slide, labelled with the slide title | `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx` and `.potm`. Slides in presentation order; `index` is the slide number. Text of shapes and tables (cells tab-separated), then the slide's speaker notes. Slide-number and date placeholders are left out. |
+| `odt` | One | `.odt` and `.ott`. Body, then footnotes and endnotes, then each distinct page header and footer. Tracked deletions and comments are left out. Table cells are tab-separated. |
+| `ods` | One per sheet, labelled with the sheet name | `.ods` and `.ots`. Formatted like `xlsx`: stored values rather than their displayed form, error cells skipped, formulas never returned. |
+| `odp` | One per slide, labelled with the slide title | `.odp` and `.otp`. Like `pptx`: shape and table text, then speaker notes; page-number and date placeholders are left out. |
 | `html` | One | Visible text of `body`, entities decoded, image `alt` text included. No scripts, styles, hidden elements, URLs or tag names. Malformed markup is never an error. |
-| `xml` | One | Text and CDATA nodes, one per line. DTDs are skipped and nothing external is resolved. |
+| `xml` | One | `.xml` and `.svg`. Text and CDATA nodes, one per line. In an SVG, scripts and style rules are left out. DTDs are skipped and nothing external is resolved. |
 | `csv` | One | `.csv` and `.tsv`. One line per record, fields tab-separated. The separator (comma, semicolon, tab or pipe) and the encoding are detected. Values are returned as written. |
-| `text` | One | The decoded content; Markdown syntax is left in place. |
+| `text` | One | `.txt`, `.md`, `.markdown`, `.rst`, `.log`, `.json`, `.jsonl`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg` and `.conf`. The decoded content; Markdown, JSON and other syntax is left in place. |
 
 ## Configuration
 
@@ -149,9 +152,9 @@ Settings bind from `appsettings.json`, then environment variables (`Extraction__
 | `Extraction:MaxCompressionRatio` | 200 | ZIP per-entry compression ratio |
 | `Extraction:TempDirectory` | System temp path | Where uploads are buffered |
 | `Extraction:Pdf:MinCharsPerPage` | 10 | Below this average of non-whitespace characters per page, status is `needs_ocr` |
-| `Extraction:Xlsx:IncludeHiddenSheets` | true | Extract hidden worksheets (applies to `.xlsx`, `.xlsm` and `.xls`) |
-| `Extraction:Pptx:IncludeSpeakerNotes` | true | Add each slide's speaker notes after its text |
-| `Extraction:Pptx:IncludeHiddenSlides` | true | Extract slides marked as hidden |
+| `Extraction:Xlsx:IncludeHiddenSheets` | true | Extract hidden worksheets (applies to every Excel format and to `.ods`) |
+| `Extraction:Pptx:IncludeSpeakerNotes` | true | Add each slide's speaker notes after its text (PowerPoint and `.odp`) |
+| `Extraction:Pptx:IncludeHiddenSlides` | true | Extract slides marked as hidden (PowerPoint and `.odp`) |
 | `Extraction:Xml:IncludeAttributeValues` | false | Return XML attribute values as text |
 
 **Logging.** One structured line per extraction on completion: format, outcome (status or error code), size, character count, segment count, duration, SHA-256, correlation id and file name. Extracted text and file contents are never logged.
@@ -201,6 +204,7 @@ Failures are exceptions deriving from `TextExtractionException`, each with a sta
 - Words hyphenated across line ends are not rejoined.
 - Excel cell comments, charts, shapes and headers/footers are not extracted.
 - **PowerPoint:** text inside SmartArt diagrams, charts and embedded objects, picture alt text, comments, and slide master or layout text are not extracted. A presentation with more than `MaxPages` slides returns `limit_exceeded`.
+- **OpenDocument:** text in charts, formula objects and embedded documents, picture descriptions, and spreadsheet page headers and footers are not extracted. A time-of-day cell in a spreadsheet is returned as a duration (`14:30:00`). The single-file "flat XML" variants (`.fodt`, `.fods`, `.fodp`) are not recognized. As everywhere, runs of spaces and indentation are collapsed by normalization.
 - **CSV:** a quoted field may contain line breaks or tabs; they are returned as they are, so such a record spans more than one line of the text.
 - **Legacy `.xls` files:** document properties are not read, and damage is detected less reliably than in the other formats. A file whose workbook cannot be followed at all returns `corrupt_file`, but one damaged inside a single sheet may return the text that could still be read, without a warning. A workbook saved outside a compound file (Excel 4 and earlier) is not recognized.
 

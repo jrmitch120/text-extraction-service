@@ -5,16 +5,17 @@ using TextExtraction.Core;
 
 namespace TextExtraction.Extractors;
 
-/// <summary>XML text and CDATA nodes, one per line. DTDs are skipped and nothing external is resolved.</summary>
+/// <summary>XML (and SVG) text and CDATA nodes, one per line. DTDs are skipped and nothing external is resolved.</summary>
 public sealed class XmlTextExtractor(IOptions<XmlExtractorOptions> options) : ITextExtractor
 {
     private const int ProbeBytes = 4096;
+    private const string Svg = "http://www.w3.org/2000/svg";
     private const int NodesPerCancellationCheck = 512;
     private readonly bool _includeAttributeValues = options.Value.IncludeAttributeValues;
 
     public string FormatId => "xml";
 
-    public IReadOnlyCollection<string> FileExtensions { get; } = [".xml"];
+    public IReadOnlyCollection<string> FileExtensions { get; } = [".xml", ".svg"];
 
     public DetectionMode Detection => DetectionMode.Extension;
 
@@ -82,6 +83,17 @@ public sealed class XmlTextExtractor(IOptions<XmlExtractorOptions> options) : IT
             {
                 case XmlNodeType.Text or XmlNodeType.CDATA:
                     AppendLine(sb, reader.Value);
+                    break;
+                case XmlNodeType.Element when reader.NamespaceURI == Svg && reader.LocalName is "script" or "style":
+                    // Code and style rules in a drawing are not its text.
+                    if (!reader.IsEmptyElement)
+                    {
+                        var depth = reader.Depth;
+                        while (reader.Read() && reader.Depth > depth)
+                        {
+                        }
+                    }
+
                     break;
                 case XmlNodeType.Element when _includeAttributeValues && reader.MoveToFirstAttribute():
                     do

@@ -9,6 +9,9 @@ internal sealed class CharBudget(int max)
 
     public bool Exhausted => _spent > max;
 
+    /// <summary>Characters still to spend before the limit is passed.</summary>
+    public long Remaining => Math.Max(0, max - _spent);
+
     public void Spend(int chars) => _spent += chars;
 }
 

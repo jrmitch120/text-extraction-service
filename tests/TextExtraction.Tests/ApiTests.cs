@@ -40,7 +40,7 @@ public sealed class ApiTests : IDisposable
 
     public static TheoryData<string, string, int> NormalFiles => new()
     {
-        { "pdf", "contract.pdf", 3 }, { "docx", "report.docx", 1 }, { "xlsx", "sales.xlsx", 3 }, { "xls", "sales.xls", 3 }, { "pptx", "deck.pptx", 3 }, { "csv", "people.csv", 1 },
+        { "pdf", "contract.pdf", 3 }, { "docx", "report.docx", 1 }, { "xlsx", "sales.xlsx", 3 }, { "xls", "sales.xls", 3 }, { "pptx", "deck.pptx", 3 }, { "odt", "report.odt", 1 }, { "ods", "sales.ods", 3 }, { "odp", "deck.odp", 3 }, { "csv", "people.csv", 1 },
         { "html", "menu.html", 1 }, { "xml", "catalog.xml", 1 }, { "text", "notes.txt", 1 },
     };
 
@@ -110,7 +110,7 @@ public sealed class ApiTests : IDisposable
 
     public static TheoryData<string, string> NonAsciiFiles => new()
     {
-        { "pdf", "u.pdf" }, { "docx", "u.docx" }, { "html", "u.html" }, { "xml", "u.xml" }, { "text", "u.txt" },
+        { "pdf", "u.pdf" }, { "docx", "u.docx" }, { "pptx", "u.pptx" }, { "odt", "u.odt" }, { "odp", "u.odp" }, { "html", "u.html" }, { "xml", "u.xml" }, { "text", "u.txt" },
     };
 
     [Theory]
@@ -272,6 +272,7 @@ public sealed class ApiTests : IDisposable
         await AssertProblemAsync(Samples.XlsxPasswordProtected, "locked.xlsm", HttpStatusCode.UnprocessableEntity, "password_protected");
         await AssertProblemAsync(Samples.XlsPasswordProtected, "locked.xls", HttpStatusCode.UnprocessableEntity, "password_protected");
         await AssertProblemAsync(Samples.PptxPasswordProtected, "locked.pptx", HttpStatusCode.UnprocessableEntity, "password_protected");
+        await AssertProblemAsync(Samples.OdtPasswordProtected, "locked.odt", HttpStatusCode.UnprocessableEntity, "password_protected");
     }
 
     [Fact]
@@ -286,6 +287,8 @@ public sealed class ApiTests : IDisposable
         await AssertProblemAsync(Samples.XlsTruncated, "truncated.xls", HttpStatusCode.UnprocessableEntity, "corrupt_file");
         await AssertProblemAsync(Samples.PptxCorrupt, "broken.pptx", HttpStatusCode.UnprocessableEntity, "corrupt_file");
         await AssertProblemAsync(Samples.PptxTruncated, "truncated.pptx", HttpStatusCode.UnprocessableEntity, "corrupt_file");
+        await AssertProblemAsync(Samples.OdtCorrupt, "broken.odt", HttpStatusCode.UnprocessableEntity, "corrupt_file");
+        await AssertProblemAsync(Samples.OdtTruncated, "truncated.odt", HttpStatusCode.UnprocessableEntity, "corrupt_file");
         await AssertProblemAsync(Samples.XmlMalformed, "broken.xml", HttpStatusCode.UnprocessableEntity, "corrupt_file");
         await AssertProblemAsync(Samples.XmlExternalEntity(Path.Combine(Path.GetTempPath(), "does-not-matter.txt")), "xxe.xml", HttpStatusCode.UnprocessableEntity, "corrupt_file");
     }
@@ -487,7 +490,7 @@ public sealed class ApiTests : IDisposable
     {
         var body = await _api.CreateClient().GetStringAsync("/v1/formats");
         Assert.Equal(
-            """[{"format":"pdf","extensions":[".pdf"]},{"format":"docx","extensions":[".docx"]},{"format":"xlsx","extensions":[".xlsx",".xlsm"]},{"format":"xls","extensions":[".xls"]},{"format":"pptx","extensions":[".pptx",".pptm",".ppsx",".ppsm"]},{"format":"html","extensions":[".html",".htm",".xhtml"]},{"format":"xml","extensions":[".xml"]},{"format":"csv","extensions":[".csv",".tsv"]},{"format":"text","extensions":[".txt",".md",".markdown"]}]""",
+            """[{"format":"pdf","extensions":[".pdf"]},{"format":"docx","extensions":[".docx",".docm",".dotx",".dotm"]},{"format":"xlsx","extensions":[".xlsx",".xlsm",".xlsb",".xltx",".xltm"]},{"format":"xls","extensions":[".xls"]},{"format":"pptx","extensions":[".pptx",".pptm",".ppsx",".ppsm",".potx",".potm"]},{"format":"odt","extensions":[".odt",".ott"]},{"format":"ods","extensions":[".ods",".ots"]},{"format":"odp","extensions":[".odp",".otp"]},{"format":"html","extensions":[".html",".htm",".xhtml"]},{"format":"xml","extensions":[".xml",".svg"]},{"format":"csv","extensions":[".csv",".tsv"]},{"format":"text","extensions":[".txt",".md",".markdown",".rst",".log",".json",".jsonl",".yaml",".yml",".toml",".ini",".cfg",".conf"]}]""",
             body);
     }
 
@@ -504,7 +507,7 @@ public sealed class ApiTests : IDisposable
         Assert.Equal("document", body.GetProperty("segments")[0].GetProperty("kind").GetString());
 
         var formats = JsonDocument.Parse(await api.CreateClient().GetStringAsync("/v1/formats")).RootElement.EnumerateArray().ToArray();
-        Assert.Equal(10, formats.Length);
+        Assert.Equal(13, formats.Length);
         Assert.Equal("""{"format":"note","extensions":[".note"]}""", formats[^1].GetRawText());
 
         // The pipeline's limits apply to it too.

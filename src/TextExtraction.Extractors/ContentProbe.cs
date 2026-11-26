@@ -58,11 +58,11 @@ internal static class ContentProbe
     }
 
     /// <summary>
-    /// True when the content is a ZIP package holding <paramref name="entryName"/>. A package whose
+    /// True when the content is a ZIP package holding one of <paramref name="entryNames"/>. A package whose
     /// directory is damaged (for example a truncated upload) is still recognized from the entry's
     /// local header, so the owning extractor can report it as corrupt instead of unsupported.
     /// </summary>
-    public static bool IsZipWithEntry(Stream content, string entryName)
+    public static bool IsZipWithEntry(Stream content, params string[] entryNames)
     {
         var head = ReadHead(content, 4);
         if (!head.AsSpan().SequenceEqual<byte>([0x50, 0x4B, 0x03, 0x04]))
@@ -75,11 +75,64 @@ internal static class ContentProbe
         {
             content.Position = 0;
             using var archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
-            return archive.Entries.Any(e => e.FullName.Equals(entryName, StringComparison.OrdinalIgnoreCase));
+            return archive.Entries.Any(e => entryNames.Contains(e.FullName, StringComparer.OrdinalIgnoreCase));
         }
         catch (Exception ex) when (ex is InvalidDataException or IOException or NotSupportedException)
         {
-            return HasLocalHeaderFor(content, entryName);
+            return entryNames.Any(name => HasLocalHeaderFor(content, name));
+        }
+        finally
+        {
+            content.Position = position;
+        }
+    }
+
+    /// <summary>
+    /// The media type an OpenDocument package declares in its "mimetype" entry, or null when the
+    /// content is not such a package. The entry is required to come first and uncompressed, which
+    /// lets a truncated package still be recognized; a package that breaks that rule is looked up
+    /// through its directory.
+    /// </summary>
+    public static string? ReadOpenDocumentMediaType(Stream content)
+    {
+        const int nameOffset = 30;
+        const int maxLength = 100;
+        ReadOnlySpan<byte> name = "mimetype"u8;
+        ReadOnlySpan<byte> head = ReadHead(content, nameOffset + name.Length + maxLength);
+        if (!head.StartsWith<byte>([0x50, 0x4B, 0x03, 0x04]))
+        {
+            return null;
+        }
+
+        if (head.Length > nameOffset + name.Length
+            && head[nameOffset..].StartsWith(name)
+            && BitConverter.ToUInt16(head.Slice(26, 2)) == name.Length
+            && BitConverter.ToUInt16(head.Slice(8, 2)) == 0)
+        {
+            var size = BitConverter.ToUInt32(head.Slice(18, 4));
+            var start = nameOffset + name.Length + BitConverter.ToUInt16(head.Slice(28, 2));
+            if (size is > 0 and <= maxLength && start + size <= head.Length)
+            {
+                return Encoding.ASCII.GetString(head.Slice(start, (int)size)).Trim();
+            }
+        }
+
+        var position = content.Position;
+        try
+        {
+            content.Position = 0;
+            using var archive = new ZipArchive(content, ZipArchiveMode.Read, leaveOpen: true);
+            if (archive.GetEntry("mimetype") is not { Length: > 0 and <= maxLength } entry)
+            {
+                return null;
+            }
+
+            using var reader = new StreamReader(entry.Open(), Encoding.ASCII);
+            return reader.ReadToEnd().Trim();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or NotSupportedException)
+        {
+            return null;
         }
         finally
         {

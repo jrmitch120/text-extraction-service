@@ -4,7 +4,12 @@ internal sealed class ExtractorRegistry : IExtractorRegistry
 {
     // Encrypted Office files are wrapped in a compound file (OLE2) with this signature.
     private static readonly byte[] CompoundFileSignature = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
-    private static readonly string[] EncryptableOfficeExtensions = [".docx", ".xlsx", ".xlsm", ".pptx", ".pptm", ".ppsx", ".ppsm"];
+    private static readonly string[] EncryptableOfficeExtensions = 
+    [
+        ".docx", ".docm", ".dotx", ".dotm",
+        ".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm",
+        ".pptx", ".pptm", ".ppsx", ".ppsm", ".potx", ".potm",
+    ];
 
     public ExtractorRegistry(IEnumerable<ITextExtractor> extractors)
     {

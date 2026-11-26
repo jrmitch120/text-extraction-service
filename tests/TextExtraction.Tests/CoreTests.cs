@@ -79,6 +79,11 @@ public sealed class RegistryTests
     [InlineData("locked.XLSX", true)]
     [InlineData("locked.xlsm", true)]
     [InlineData("locked.pptx", true)]
+    [InlineData("locked.docm", true)]
+    [InlineData("locked.dotx", true)]
+    [InlineData("locked.xlsb", true)]
+    [InlineData("locked.xltx", true)]
+    [InlineData("locked.potx", true)]
     [InlineData("locked.PPSX", true)]
     [InlineData("legacy.ppt", false)]
     [InlineData("legacy.doc", false)]
@@ -138,11 +143,17 @@ public sealed class RegistryTests
     public void Default_registration_lists_the_built_in_formats_in_order()
     {
         using var pipeline = new InProcessPipeline();
-        Assert.Equal(["pdf", "docx", "xlsx", "xls", "pptx", "html", "xml", "csv", "text"], pipeline.Service.SupportedFormats.Select(f => f.FormatId));
-        Assert.Equal([".xlsx", ".xlsm"], pipeline.Service.SupportedFormats[2].FileExtensions);
+        Assert.Equal(["pdf", "docx", "xlsx", "xls", "pptx", "odt", "ods", "odp", "html", "xml", "csv", "text"], pipeline.Service.SupportedFormats.Select(f => f.FormatId));
+        Assert.Equal([".docx", ".docm", ".dotx", ".dotm"], pipeline.Service.SupportedFormats[1].FileExtensions);
+        Assert.Equal([".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm"], pipeline.Service.SupportedFormats[2].FileExtensions);
         Assert.Equal([".xls"], pipeline.Service.SupportedFormats[3].FileExtensions);
-        Assert.Equal([".pptx", ".pptm", ".ppsx", ".ppsm"], pipeline.Service.SupportedFormats[4].FileExtensions);
-        Assert.Equal([".csv", ".tsv"], pipeline.Service.SupportedFormats[7].FileExtensions);
+        Assert.Equal([".pptx", ".pptm", ".ppsx", ".ppsm", ".potx", ".potm"], pipeline.Service.SupportedFormats[4].FileExtensions);
+        Assert.Equal([".odt", ".ott"], pipeline.Service.SupportedFormats[5].FileExtensions);
+        Assert.Equal([".ods", ".ots"], pipeline.Service.SupportedFormats[6].FileExtensions);
+        Assert.Equal([".odp", ".otp"], pipeline.Service.SupportedFormats[7].FileExtensions);
+        Assert.Equal([".xml", ".svg"], pipeline.Service.SupportedFormats[9].FileExtensions);
+        Assert.Equal([".csv", ".tsv"], pipeline.Service.SupportedFormats[10].FileExtensions);
+        Assert.Contains(".json", pipeline.Service.SupportedFormats[11].FileExtensions);
     }
 }
 

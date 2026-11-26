@@ -13,6 +13,7 @@ Choices made where the specification was silent, and the places the implementati
 7. **The extract endpoint reads the multipart body itself** rather than binding `IFormFile`. Form binding would buffer the whole upload (a second temp copy outside `TempDirectory`) before the handler ran, which defeats "no in-memory buffering" and "reject while streaming". The request body is therefore described in the OpenAPI document by a transformer. A consequence: a second part can only be detected after the first has been consumed, so a two-part request is extracted and then rejected with `missing_file`.
 8. **Legacy `.xls` is supported, which the spec put out of scope for v1.** Added on request after the first version. `XlsTextExtractor` (format id `xls`) uses ExcelDataReader's binary reader and shares the sheet-to-text code (`WorkbookText`) and the `Extraction:Xlsx` settings with the `.xlsx` extractor. The spec's rule that a compound file under the `.xls` extension is `unsupported_file_type` now applies only when the container holds no workbook; the registry itself is unchanged, because the new extractor claims real workbooks in the signature pass, before the compound-file rule runs.
 9. **PowerPoint and CSV are supported**, both listed by the spec as formats expected later and added on request. `SegmentKind.Slide` is new, so the API's segment `kind` can now be `slide`; the registry's list of extensions that turn a compound file into `password_protected` gained `.pptx`, `.pptm`, `.ppsx` and `.ppsm`.
+10. **More formats and extensions, added on request:** OpenDocument text, spreadsheets and presentations; Excel binary workbooks (`.xlsb`); the template and macro-enabled variants of the Office formats; SVG; and a wider list of plain-text extensions.
 
 ## Additions the spec did not name
 
@@ -39,6 +40,23 @@ Choices made where the specification was silent, and the places the implementati
 - `metadata.pageCount` stays null: it is documented as a page count and slides are reported through the segments.
 - The Word extractor's layout writer (`FlowWriter`) moved to its own file and is shared: table rows become lines with tab-separated cells in both formats.
 - `encrypted.pptx` is produced by the same script as the other encrypted Office fixtures.
+
+**OpenDocument**
+
+- Three extractors (`odt`, `ods`, `odp`) share a base class, `OpenDocumentTextExtractor`, so `/v1/formats` and the `format` field say which kind of document a file is. Each also accepts its template variant (`.ott`, `.ots`, `.otp`).
+- Detection reads the package's `mimetype` entry. The format requires it to be the first entry and uncompressed, which lets a truncated package be recognized (and reported as `corrupt_file`); a package that breaks that rule is still found through the ZIP directory.
+- No new dependency: `content.xml` is read with a forward-only `XmlReader`. Encryption is recognized from the manifest and reported as `password_protected`.
+- `odt`: footnotes and endnotes are stored inside the sentence that cites them; they are moved after the body, as in `docx`, and the citation number is dropped. White space in the markup is collapsed as the format prescribes.
+- `ods`: the typed value of a cell is used (numbers in round-trip form, dates in ISO form, `TRUE`/`FALSE`), not its displayed text, which depends on the author's locale. This matches the Excel extractors, and the test workbook yields identical segments in both formats. Cells and rows stored once with a repeat count are expanded; blank ones are not. A sheet is hidden through its style. It follows `Extraction:Xlsx:IncludeHiddenSheets`.
+- `odp`: follows `Extraction:Pptx:*` and the `MaxPages` slide limit. A slide is hidden through its style.
+- The OpenDocument fixtures are built in the tests from hand-written XML. The encrypted one is only shaped like an encrypted file (a manifest that declares encryption, unreadable content); no LibreOffice was available to save real ones. Files produced by the `odfpy` library were also run through the service by hand.
+
+**Office variants, `.xlsb`, SVG and text extensions**
+
+- Templates and macro-enabled files (`.docm`, `.dotx`, `.dotm`, `.xltx`, `.xltm`, `.potx`, `.potm`) were already recognized by content; they are now listed extensions of the existing extractors, so they appear in `/v1/formats` and no longer draw an extension-mismatch warning. The same extensions were added to the registry's `password_protected` rule.
+- `.xlsb` is read by the `xlsx` extractor (ExcelDataReader reads both; the package differs only in holding `xl/workbook.bin`), so its `format` is `xlsx`. `values.xlsb` and `unicode.xlsb` are files written by Excel, taken from the ExcelDataReader test data (MIT licence), where they are `NumDoubleDateBoolString.xlsb` and `UnicodeChars.xlsb`.
+- `.svg` goes through the XML extractor, which now skips `script` and `style` elements in the SVG namespace.
+- The plain-text extractor accepts `.rst`, `.log`, `.json`, `.jsonl`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg` and `.conf`. Their content is returned as text, syntax included; nothing is parsed.
 
 **CSV**
 

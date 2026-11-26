@@ -7,7 +7,7 @@ using DocumentFormat.OpenXml.Packaging;
 
 namespace TextExtraction.Tests.Fixtures;
 
-/// <summary>Builds Word, Excel and PowerPoint packages in memory from raw part XML.</summary>
+/// <summary>Builds Word, Excel, PowerPoint and OpenDocument packages in memory from raw part XML.</summary>
 internal static class OfficeBuilder
 {
     public const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -37,10 +37,11 @@ internal static class OfficeBuilder
         string? endnotesXml = null,
         IReadOnlyList<string>? headersXml = null,
         IReadOnlyList<string>? footersXml = null,
-        Action<WordprocessingDocument>? configure = null)
+        Action<WordprocessingDocument>? configure = null,
+        WordprocessingDocumentType type = WordprocessingDocumentType.Document)
     {
         using var stream = new MemoryStream();
-        using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        using (var document = WordprocessingDocument.Create(stream, type))
         {
             var main = document.AddMainDocumentPart();
             Feed(main, $"<w:document {WordNamespaces}><w:body>{bodyXml}<w:sectPr/></w:body></w:document>");
@@ -79,10 +80,10 @@ internal static class OfficeBuilder
     /// <summary>An error cell such as <c>#DIV/0!</c>.</summary>
     public sealed record Error(string Code);
 
-    public static byte[] Xlsx(IReadOnlyList<Sheet> sheets, byte[]? vbaProject = null, Action<SpreadsheetDocument>? configure = null)
+    public static byte[] Xlsx(IReadOnlyList<Sheet> sheets, byte[]? vbaProject = null, Action<SpreadsheetDocument>? configure = null, SpreadsheetDocumentType? documentType = null)
     {
         using var stream = new MemoryStream();
-        var type = vbaProject is null ? SpreadsheetDocumentType.Workbook : SpreadsheetDocumentType.MacroEnabledWorkbook;
+        var type = documentType ?? (vbaProject is null ? SpreadsheetDocumentType.Workbook : SpreadsheetDocumentType.MacroEnabledWorkbook);
         using (var document = SpreadsheetDocument.Create(stream, type))
         {
             var workbook = document.AddWorkbookPart();
@@ -136,11 +137,11 @@ internal static class OfficeBuilder
     /// A presentation. The slide parts are added to the package in reverse, so their part names
     /// (slide1.xml ...) run against the presentation order, as happens once slides are rearranged.
     /// </summary>
-    public static byte[] Pptx(IReadOnlyList<Slide> slides, Action<PresentationDocument>? configure = null)
+    public static byte[] Pptx(IReadOnlyList<Slide> slides, Action<PresentationDocument>? configure = null, PresentationDocumentType type = PresentationDocumentType.Presentation)
     {
         const string group = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>";
         using var stream = new MemoryStream();
-        using (var document = PresentationDocument.Create(stream, PresentationDocumentType.Presentation))
+        using (var document = PresentationDocument.Create(stream, type))
         {
             var presentation = document.AddPresentationPart();
             for (var i = slides.Count - 1; i >= 0; i--)
@@ -162,6 +163,89 @@ internal static class OfficeBuilder
         return stream.ToArray();
     }
 
+    public const string OdfNamespaces =
+        "xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" " +
+        "xmlns:text=\"urn:oasis:names:tc:opendocument:xmlns:text:1.0\" " +
+        "xmlns:table=\"urn:oasis:names:tc:opendocument:xmlns:table:1.0\" " +
+        "xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" " +
+        "xmlns:style=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" " +
+        "xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\" " +
+        "xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\" " +
+        "xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\" " +
+        "xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\" " +
+        "xmlns:dc=\"http://purl.org/dc/elements/1.1/\"";
+
+    /// <summary>An OpenDocument paragraph.</summary>
+    public static string TP(string text) => $"<text:p>{SecurityElement.Escape(text)}</text:p>";
+
+    /// <summary>
+    /// An OpenDocument package. <paramref name="kind"/> is "text", "spreadsheet" or "presentation"
+    /// and names both the media type and the element inside office:body that receives
+    /// <paramref name="bodyXml"/>. The "mimetype" entry comes first and uncompressed, as the
+    /// format requires, unless <paramref name="conforming"/> is false.
+    /// </summary>
+    public static byte[] Odf(
+        string kind,
+        string bodyXml,
+        string automaticStylesXml = "",
+        string? masterStylesXml = null,
+        string? metaXml = null,
+        string? manifestXml = null,
+        bool template = false,
+        bool conforming = true)
+    {
+        var mediaType = Encoding.ASCII.GetBytes($"application/vnd.oasis.opendocument.{kind}{(template ? "-template" : string.Empty)}");
+        var parts = new List<(string Name, byte[] Content)>
+        {
+            ("content.xml", OdfPart(
+                $"<office:document-content {OdfNamespaces} office:version=\"1.3\"><office:automatic-styles>{automaticStylesXml}</office:automatic-styles>" +
+                $"<office:body><office:{kind}>{bodyXml}</office:{kind}></office:body></office:document-content>")),
+            ("META-INF/manifest.xml", OdfPart(manifestXml ??
+                "<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\">" +
+                "<manifest:file-entry manifest:full-path=\"/\" manifest:media-type=\"" + Encoding.ASCII.GetString(mediaType) + "\"/>" +
+                "<manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>")),
+        };
+        if (masterStylesXml is not null)
+        {
+            parts.Add(("styles.xml", OdfPart(
+                $"<office:document-styles {OdfNamespaces}><office:styles/><office:master-styles>{masterStylesXml}</office:master-styles></office:document-styles>")));
+        }
+
+        if (metaXml is not null)
+        {
+            parts.Add(("meta.xml", OdfPart($"<office:document-meta {OdfNamespaces}><office:meta>{metaXml}</office:meta></office:document-meta>")));
+        }
+
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            void Add(string name, byte[] content, CompressionLevel level)
+            {
+                using var entry = archive.CreateEntry(name, level).Open();
+                entry.Write(content);
+            }
+
+            if (conforming)
+            {
+                Add("mimetype", mediaType, CompressionLevel.NoCompression);
+            }
+
+            foreach (var (name, content) in parts)
+            {
+                Add(name, content, CompressionLevel.Optimal);
+            }
+
+            if (!conforming)
+            {
+                Add("mimetype", mediaType, CompressionLevel.Optimal);
+            }
+        }
+
+        return stream.ToArray();
+    }
+
+    private static byte[] OdfPart(string xml) => Encoding.UTF8.GetBytes("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + xml);
+
     /// <summary>A plain ZIP archive with the given entries.</summary>
     public static byte[] Zip(params (string Name, byte[] Content)[] entries)
     {
@@ -179,19 +263,30 @@ internal static class OfficeBuilder
     }
 
     /// <summary>Copies a ZIP package, passing each entry's bytes through <paramref name="rewrite"/>.</summary>
-    public static byte[] Repack(byte[] package, Func<string, byte[], byte[]> rewrite)
+    public static byte[] Repack(byte[] package, Func<string, byte[], byte[]> rewrite, bool storeFirst = false)
     {
         using var source = new ZipArchive(new MemoryStream(package), ZipArchiveMode.Read);
-        return Zip([.. source.Entries.Select(e =>
+        using var stream = new MemoryStream();
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
         {
-            using var content = new MemoryStream();
-            using (var entry = e.Open())
+            var first = true;
+            foreach (var e in source.Entries)
             {
-                entry.CopyTo(content);
-            }
+                using var content = new MemoryStream();
+                using (var entry = e.Open())
+                {
+                    entry.CopyTo(content);
+                }
 
-            return (e.FullName, rewrite(e.FullName, content.ToArray()));
-        })]);
+                // An OpenDocument package keeps its first entry, "mimetype", uncompressed.
+                var level = storeFirst && first ? CompressionLevel.NoCompression : CompressionLevel.Optimal;
+                first = false;
+                using var target = archive.CreateEntry(e.FullName, level).Open();
+                target.Write(rewrite(e.FullName, content.ToArray()));
+            }
+        }
+
+        return stream.ToArray();
     }
 
     /// <summary>The package boilerplate that makes a ZIP look like a Word document or an Excel workbook.</summary>

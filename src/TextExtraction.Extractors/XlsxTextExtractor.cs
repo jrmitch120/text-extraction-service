@@ -6,22 +6,23 @@ using TextExtraction.Core;
 namespace TextExtraction.Extractors;
 
 /// <summary>
-/// Excel workbooks (.xlsx and macro-enabled .xlsm), one segment per worksheet, read forward-only
+/// Excel workbooks and templates (.xlsx, macro-enabled .xlsm, binary .xlsb, .xltx, .xltm), one segment per worksheet, read forward-only
 /// with ExcelDataReader. Cached values only; macros are never read.
 /// </summary>
 public sealed class XlsxTextExtractor(IOptions<XlsxExtractorOptions> options) : ITextExtractor
 {
     private const string MainPart = "xl/workbook.xml";
+    private const string BinaryMainPart = "xl/workbook.bin";
     private readonly bool _includeHiddenSheets = options.Value.IncludeHiddenSheets;
 
     public string FormatId => "xlsx";
 
-    public IReadOnlyCollection<string> FileExtensions { get; } = [".xlsx", ".xlsm"];
+    public IReadOnlyCollection<string> FileExtensions { get; } = [".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm"];
 
     public DetectionMode Detection => DetectionMode.Signature;
 
     public ValueTask<bool> CanHandleAsync(Stream content, CancellationToken ct) =>
-        ValueTask.FromResult(ContentProbe.IsZipWithEntry(content, MainPart));
+        ValueTask.FromResult(ContentProbe.IsZipWithEntry(content, MainPart, BinaryMainPart));
 
     public Task<RawExtraction> ExtractAsync(Stream content, ExtractionOptions options, CancellationToken ct)
     {

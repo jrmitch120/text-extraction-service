@@ -75,7 +75,7 @@ internal static class WorkbookText
     }
 
     /// <summary>Culture-invariant text for a cached cell value, or null for an empty or error cell.</summary>
-    private static string? Format(object? value) => value switch
+    public static string? Format(object? value) => value switch
     {
         null or DBNull => null,
         string s => string.IsNullOrWhiteSpace(s) ? null : s,
@@ -88,7 +88,7 @@ internal static class WorkbookText
         _ => value.ToString(),
     };
 
-    private static string FormatDate(DateTime value)
+    public static string FormatDate(DateTime value)
     {
         // Excel stores dates as fractional days, so a time can come back a hair off the second.
         var rounded = new DateTime((value.Ticks + (TimeSpan.TicksPerSecond / 2)) / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond);

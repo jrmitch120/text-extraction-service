@@ -3,14 +3,14 @@ using TextExtraction.Core;
 
 namespace TextExtraction.Extractors;
 
-/// <summary>Plain text and Markdown, returned as decoded, so every file can go through one pipeline.</summary>
+/// <summary>Plain text, Markdown and other text-based files (logs, JSON, YAML, configuration), returned as decoded, so every file can go through one pipeline.</summary>
 public sealed class PlainTextExtractor : ITextExtractor
 {
     private const int CharsPerRead = 32 * 1024;
 
     public string FormatId => "text";
 
-    public IReadOnlyCollection<string> FileExtensions { get; } = [".txt", ".md", ".markdown"];
+    public IReadOnlyCollection<string> FileExtensions { get; } = [".txt", ".md", ".markdown", ".rst", ".log", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".conf"];
 
     public DetectionMode Detection => DetectionMode.Extension;
 
