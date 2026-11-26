@@ -421,6 +421,130 @@ internal static class Samples
 
     public static readonly byte[] Json = Utf8(JsonContent);
 
+    // ---------- Email ----------
+
+    private static byte[] Eml(params string[] lines) => Utf8(string.Join("\r\n", lines) + "\r\n");
+
+    private static string Base64(string text) => Convert.ToBase64String(Utf8(text));
+
+    /// <summary>Plain and HTML forms of the body, two attachments, and a forwarded message.</summary>
+    public static readonly byte[] EmlNormal = Eml(
+        "Return-Path: <jane@example.com>",
+        "Received: from mail.example.com (mail.example.com [192.0.2.1]) by mx.example.org; Mon, 2 Mar 2026 15:11:10 +0100",
+        "From: Jane Doe <jane@example.com>",
+        "To: John Roe <john@example.org>, \"Team, Finance\" <finance@example.org>",
+        "Cc: audit@example.org",
+        "Subject: Quarterly numbers",
+        "Date: Mon, 2 Mar 2026 15:11:09 +0100",
+        "Message-ID: <headersecret@example.com>",
+        "MIME-Version: 1.0",
+        "Content-Type: multipart/mixed; boundary=\"outer\"",
+        "",
+        "preamblesecret",
+        "--outer",
+        "Content-Type: multipart/alternative; boundary=\"alt\"",
+        "",
+        "--alt",
+        "Content-Type: text/plain; charset=utf-8",
+        "Content-Transfer-Encoding: quoted-printable",
+        "",
+        "Hello John,",
+        "",
+        "Revenue grew by 12 =E2=82=AC this quarter, which is more than we =",
+        "expected.",
+        "",
+        "--alt",
+        "Content-Type: text/html; charset=utf-8",
+        "",
+        "<html><body><p>htmlformsecret</p></body></html>",
+        "--alt--",
+        "--outer",
+        "Content-Type: application/pdf; name=\"report.pdf\"",
+        "Content-Disposition: attachment; filename=\"report.pdf\"",
+        "Content-Transfer-Encoding: base64",
+        "",
+        Base64("attachmentsecret attachmentsecret"),
+        "--outer",
+        "Content-Type: image/png",
+        "Content-ID: <logo@example.com>",
+        "Content-Disposition: inline",
+        "Content-Transfer-Encoding: base64",
+        "",
+        Base64("inlineimagesecret"),
+        "--outer",
+        "Content-Type: application/octet-stream",
+        "Content-Disposition: attachment; filename*=UTF-8''%C3%9Cbersicht%202026.xlsx",
+        "Content-Transfer-Encoding: base64",
+        "",
+        Base64("attachmentsecret"),
+        "--outer",
+        "Content-Type: message/rfc822",
+        "Content-Disposition: attachment; filename=\"forwarded.eml\"",
+        "",
+        "From: Auditor <auditor@example.net>",
+        "To: jane@example.com",
+        "Subject: Audit findings",
+        "Date: Fri, 27 Feb 2026 09:00:00 +0000",
+        "Content-Type: text/plain; charset=us-ascii",
+        "",
+        "No findings this year.",
+        "--outer--",
+        "epiloguesecret");
+
+    /// <summary>An encoded subject and sender name, and a base64 body.</summary>
+    public static readonly byte[] EmlNonAscii = Eml(
+        $"From: =?UTF-8?B?{Base64("Zoë Café")}?= <zoe@example.com>",
+        "To: john@example.org",
+        $"Subject: =?UTF-8?B?{Base64(NonAscii)}?=",
+        "Date: Tue, 3 Mar 2026 08:00:00 +0000",
+        "MIME-Version: 1.0",
+        "Content-Type: text/plain; charset=utf-8",
+        "Content-Transfer-Encoding: base64",
+        "",
+        Base64(NonAscii + "\r\n"));
+
+    /// <summary>Only an HTML body, in Windows-1252.</summary>
+    public static readonly byte[] EmlHtmlOnly = Windows1252.GetBytes(string.Join("\r\n",
+        "Subject: Newsletter",
+        "From: news@example.com",
+        "MIME-Version: 1.0",
+        "Content-Type: multipart/related; boundary=\"rel\"",
+        "",
+        "--rel",
+        "Content-Type: text/html; charset=windows-1252",
+        "Content-Transfer-Encoding: 8bit",
+        "",
+        "<html><head><title>titlesecret</title><style>p { color: stylesecret; }</style></head><body>",
+        "<h1>Spring café menu</h1><p>Fish &amp; chips<br>Crème brûlée</p><script>scriptsecret()</script>",
+        "<table><tr><td>Tea</td><td>3</td></tr></table></body></html>",
+        "--rel",
+        "Content-Type: image/gif; name=\"header.gif\"",
+        "Content-ID: <header>",
+        "Content-Disposition: inline; filename=\"header.gif\"",
+        "Content-Transfer-Encoding: base64",
+        "",
+        "R0lGODlhAQABAAAAACw=",
+        "--rel--",
+        ""));
+
+    /// <summary>No MIME headers at all: the oldest form of a message.</summary>
+    public static readonly byte[] EmlBare = Eml("Subject: Lunch", "From: bob@example.com", "", "Noon at the usual place?");
+
+    /// <summary>S/MIME: the whole body is one encrypted blob.</summary>
+    public static readonly byte[] EmlEncrypted = Eml(
+        "From: jane@example.com",
+        "To: john@example.org",
+        "Subject: Confidential",
+        "MIME-Version: 1.0",
+        "Content-Type: application/pkcs7-mime; smime-type=enveloped-data; name=\"smime.p7m\"",
+        "Content-Disposition: attachment; filename=\"smime.p7m\"",
+        "Content-Transfer-Encoding: base64",
+        "",
+        Base64("encryptedsecret encryptedsecret"));
+
+    /// <summary>Text, but not a message.</summary>
+    public static readonly byte[] EmlNotAMessage = Utf8("Dear John,\n\nNote: this is only a letter saved under the wrong name.\n");
+
     // ---------- CSV ----------
 
     public const string CsvRows =
@@ -563,6 +687,7 @@ internal static class Samples
         ["ods"] = [OdsNormal, OdsRepeats, OdsEmpty],
         ["odp"] = [OdpNormal, OdpNonAscii, OdpEmpty],
         ["csv"] = [CsvNormal, CsvNonAscii, CsvSemicolons, Tsv, CsvWindows1252, CsvUtf16Bom],
+        ["eml"] = [EmlNormal, EmlNonAscii, EmlHtmlOnly, EmlBare, EmlEncrypted],
         ["html"] = [HtmlNormal, HtmlNonAscii, HtmlMalformed, HtmlEmpty],
         ["xml"] = [XmlNormal, XmlNonAscii],
         ["text"] = [TextUtf8, TextUtf16Bom, TextUtf8Bom, TextWindows1252, Markdown],

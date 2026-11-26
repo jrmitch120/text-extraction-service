@@ -460,8 +460,8 @@ public sealed class FormatTests : IDisposable
         Assert.Empty(result.Warnings);
 
         var unicode = await _pipeline.ExtractAsync(Samples.XlsbUnicode, "unicode.xlsb");
-        Assert.Contains("éЗ\tàç\tţş\thj\tЕЖЗ\taaaa", unicode.Text);
-        Assert.Contains("ةةلك", unicode.Text);
+        Assert.Contains("\u00E9\u0417\t\u00E0\u00E7\t\u0163\u015F\thj\t\u0415\u0416\u0417\taaaa", unicode.Text);
+        Assert.Contains("\u0629\u0629\u0644\u0643", unicode.Text);
         Assert.NotNull(unicode.Metadata.ModifiedUtc);
     }
 
@@ -651,6 +651,86 @@ public sealed class FormatTests : IDisposable
         Assert.Empty(result.Warnings);
     }
 
+    // ---------- Email ----------
+
+    [Fact]
+    public async Task Eml_returns_headers_plain_body_attachment_names_and_forwarded_messages()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.EmlNormal, "message.eml");
+
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("eml", result.FormatId);
+        var segment = Assert.Single(result.Segments);
+        Assert.Equal(SegmentKind.Document, segment.Kind);
+        Assert.Equal(
+            "Subject: Quarterly numbers\n" +
+            "From: \"Jane Doe\" <jane@example.com>\n" +
+            "To: \"John Roe\" <john@example.org>, \"Team, Finance\" <finance@example.org>\n" +
+            "Cc: audit@example.org\n\n" +
+            "Hello John,\n\n" +
+            "Revenue grew by 12 \u20AC this quarter, which is more than we expected.\n\n" +
+            "Subject: Audit findings\n" +
+            "From: \"Auditor\" <auditor@example.net>\n" +
+            "To: jane@example.com\n\n" +
+            "No findings this year.\n\n" +
+            "Attachments: report.pdf, \u00DCbersicht 2026.xlsx",
+            result.Text);
+        Assert.Empty(result.Warnings);
+
+        // Other headers, the HTML alternative, attachment content, and the text around the MIME parts are left out.
+        Assert.DoesNotContain("secret", result.Text);
+        Assert.Equal(
+            new DocumentMetadata("Quarterly numbers", "Jane Doe", new DateTimeOffset(2026, 3, 2, 14, 11, 9, TimeSpan.Zero), null, null),
+            result.Metadata);
+    }
+
+    [Fact]
+    public async Task Eml_encoded_headers_and_bodies_are_decoded()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.EmlNonAscii, "unicode.eml");
+        Assert.Equal(
+            $"Subject: {Samples.NonAscii}\nFrom: \"Zo\u00EB Caf\u00E9\" <zoe@example.com>\nTo: john@example.org\n\n{Samples.NonAscii}",
+            result.Text);
+        Assert.Equal(Samples.NonAscii, result.Metadata.Title);
+        Assert.Equal("Zo\u00EB Caf\u00E9", result.Metadata.Author);
+    }
+
+    [Fact]
+    public async Task Eml_with_only_an_html_body_returns_its_visible_text()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.EmlHtmlOnly, "newsletter.eml");
+        Assert.Equal(
+            "Subject: Newsletter\nFrom: news@example.com\n\n" +
+            "Spring caf\u00E9 menu\nFish & chips\nCr\u00E8me br\u00FBl\u00E9e\nTea\t3",
+            result.Text);
+        Assert.DoesNotContain("secret", result.Text);
+        Assert.Equal("news@example.com", result.Metadata.Author);
+        Assert.Null(result.Metadata.CreatedUtc);
+    }
+
+    [Fact]
+    public async Task Eml_without_mime_headers_is_read_and_an_encrypted_body_is_reported()
+    {
+        var bare = await _pipeline.ExtractAsync(Samples.EmlBare, "lunch.eml");
+        Assert.Equal("Subject: Lunch\nFrom: bob@example.com\n\nNoon at the usual place?", bare.Text);
+
+        var encrypted = await _pipeline.ExtractAsync(Samples.EmlEncrypted, "confidential.eml");
+        Assert.Equal("Subject: Confidential\nFrom: jane@example.com\nTo: john@example.org", encrypted.Text);
+        Assert.Equal(["The message body is encrypted and was not read."], encrypted.Warnings);
+    }
+
+    [Fact]
+    public async Task Eml_needs_its_extension_and_a_header_block()
+    {
+        await Assert.ThrowsAsync<UnsupportedFileTypeException>(() => _pipeline.ExtractAsync(Samples.EmlNotAMessage, "letter.eml"));
+        await Assert.ThrowsAsync<UnsupportedFileTypeException>(() => _pipeline.ExtractAsync(Samples.RandomBytes, "binary.eml"));
+        await Assert.ThrowsAsync<UnsupportedFileTypeException>(() => _pipeline.ExtractAsync(Samples.EmlNormal, "message"));
+
+        // Under a text extension a message is just text, headers and all.
+        var asText = await _pipeline.ExtractAsync(Samples.EmlBare, "lunch.txt");
+        Assert.Equal("text", asText.FormatId);
+    }
+
     // ---------- CSV ----------
 
     [Fact]
@@ -712,14 +792,14 @@ public sealed class FormatTests : IDisposable
         Assert.Equal("html", result.FormatId);
         Assert.Single(result.Segments);
         AssertInOrder(text,
-            "Welcome to the café\n",
-            "Fish & chips cost £5 <today>. Crème brûlée too.\n",
+            "Welcome to the caf\u00E9\n",
+            "Fish & chips cost \u00A35 <today>. Cr\u00E8me br\u00FBl\u00E9e too.\n",
             "Visit our site for bolditalic text.\n",
             "A red bicycle",
             "Item\tPrice\nTea\t2.50\n",
             "One\nTwo\n",
             "keep these\n lines");
-        Assert.Equal(new DocumentMetadata("Café Menu", "Jane Doe", null, null, null), result.Metadata);
+        Assert.Equal(new DocumentMetadata("Caf\u00E9 Menu", "Jane Doe", null, null, null), result.Metadata);
     }
 
     [Fact]
@@ -840,7 +920,7 @@ public sealed class FormatTests : IDisposable
 
     public static TheoryData<string, string> NormalFixtures => new()
     {
-        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "xls", "a.xls" }, { "pptx", "a.pptx" }, { "odt", "a.odt" }, { "ods", "a.ods" }, { "odp", "a.odp" }, { "csv", "a.csv" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
+        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "xls", "a.xls" }, { "pptx", "a.pptx" }, { "odt", "a.odt" }, { "ods", "a.ods" }, { "odp", "a.odp" }, { "eml", "a.eml" }, { "csv", "a.csv" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
     };
 
     [Theory]

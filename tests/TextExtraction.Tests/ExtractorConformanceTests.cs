@@ -196,6 +196,13 @@ public sealed class OdpConformanceTests : ExtractorConformanceTests
     protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["odp"];
 }
 
+public sealed class EmlConformanceTests : ExtractorConformanceTests
+{
+    protected override ITextExtractor CreateExtractor() => new EmlTextExtractor();
+
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["eml"];
+}
+
 public sealed class HtmlConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new HtmlTextExtractor();

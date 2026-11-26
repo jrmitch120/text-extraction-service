@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions
             .AddTextExtractor<HtmlTextExtractor>()
             .AddTextExtractor<XmlTextExtractor>()
             .AddTextExtractor<CsvTextExtractor>()
+            .AddTextExtractor<EmlTextExtractor>()
             .AddTextExtractor<PlainTextExtractor>();
     }
 }

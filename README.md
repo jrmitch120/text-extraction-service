@@ -2,14 +2,14 @@
 
 A stateless .NET 10 service: send it a file, get back its full text, normalized and ready to store in a SQL Server full-text indexed column.
 
-It reads PDF, Word, Excel (including binary `.xlsb` and legacy `.xls`), PowerPoint, OpenDocument (`.odt`, `.ods`, `.odp`), CSV, HTML, XML and SVG, and plain text (Markdown, JSON, YAML, logs and the like). `GET /v1/formats` lists every accepted extension. It has no database, no cache and no authentication; the only disk use is a temporary copy of the upload, deleted before the response completes.
+It reads PDF, Word, Excel (including binary `.xlsb` and legacy `.xls`), PowerPoint, OpenDocument (`.odt`, `.ods`, `.odp`), CSV, email (`.eml`), HTML, XML and SVG, and plain text (Markdown, JSON, YAML, logs and the like). `GET /v1/formats` lists every accepted extension. It has no database, no cache and no authentication; the only disk use is a temporary copy of the upload, deleted before the response completes.
 
 ```text
 TextExtraction.sln
 Directory.Packages.props        exact, centrally pinned package versions
 src/
   TextExtraction.Core/          contracts, pipeline, registry, normalizer, options, exceptions
-  TextExtraction.Extractors/    Pdf, Docx, Xlsx, Xls, Pptx, Odt, Ods, Odp, Html, Xml, Csv and PlainText extractors
+  TextExtraction.Extractors/    Pdf, Docx, Xlsx, Xls, Pptx, Odt, Ods, Odp, Html, Xml, Csv, Eml and PlainText extractors
   TextExtraction.Api/           minimal API, DI wiring, health endpoints, Dockerfile
 tests/
   TextExtraction.Tests/         unit tests, API tests and fixtures
@@ -100,7 +100,7 @@ Errors are RFC 9457 problem details (`application/problem+json`) with a stable `
 
 ### How a file is identified
 
-Content decides first: PDF, Word, Excel, PowerPoint and OpenDocument files are recognized by signature whatever the file is called, so a PDF named `report.txt` is extracted as a PDF (with a warning). HTML, XML, CSV and plain text have no reliable signature, so they are chosen by file extension and then checked for plausibility. Send the real file name.
+Content decides first: PDF, Word, Excel, PowerPoint and OpenDocument files are recognized by signature whatever the file is called, so a PDF named `report.txt` is extracted as a PDF (with a warning). HTML, XML, CSV, email and plain text have no reliable signature, so they are chosen by file extension and then checked for plausibility. Send the real file name.
 
 A password-protected Word, Excel, PowerPoint or OpenDocument file returns `password_protected`. Legacy Office files, encrypted modern Office files and several other formats share one container format (the compound file): a container holding an Excel workbook is read as `xls` whatever it is called, and any other container returns `unsupported_file_type` unless its extension is that of a modern Word, Excel or PowerPoint file (legacy `.doc` and `.ppt`, for example, are unsupported).
 
@@ -133,6 +133,7 @@ What each format returns:
 | `html` | One | Visible text of `body`, entities decoded, image `alt` text included. No scripts, styles, hidden elements, URLs or tag names. Malformed markup is never an error. |
 | `xml` | One | `.xml` and `.svg`. Text and CDATA nodes, one per line. In an SVG, scripts and style rules are left out. DTDs are skipped and nothing external is resolved. |
 | `csv` | One | `.csv` and `.tsv`. One line per record, fields tab-separated. The separator (comma, semicolon, tab or pipe) and the encoding are detected. Values are returned as written. |
+| `eml` | One | `Subject`, `From`, `To`, `Cc` and `Bcc` lines, the body, then an `Attachments:` line naming the attached files. The plain-text body is used when there is one, otherwise the visible text of the HTML body. A forwarded message attached to the message is included the same way. `metadata` carries the subject as title, the sender as author and the sent date. |
 | `text` | One | `.txt`, `.md`, `.markdown`, `.rst`, `.log`, `.json`, `.jsonl`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg` and `.conf`. The decoded content; Markdown, JSON and other syntax is left in place. |
 
 ## Configuration
@@ -199,12 +200,13 @@ Failures are exceptions deriving from `TextExtractionException`, each with a sta
 - **Scanned documents are flagged, not read.** A PDF with no text layer returns `needs_ocr`; there is no OCR.
 - **PDF reading order is best-effort** for multi-column and heavily formatted layouts.
 - **A parser stuck inside one page can outlive its timeout.** The parsing libraries are synchronous, so the request fails with `extraction_timeout` on time, but the worker thread is abandoned until the parser returns. It keeps its concurrency slot until then, so stuck parsers cannot pile up beyond `MaxConcurrentExtractions`.
-- **HTML, XML, CSV and plain text are identified by file extension**, so they need a correct file name.
-- **Not supported in v1:** legacy `.doc` and `.ppt`, email formats, and password entry for protected files.
+- **HTML, XML, CSV, email and plain text are identified by file extension**, so they need a correct file name.
+- **Not supported in v1:** legacy `.doc` and `.ppt`, Outlook `.msg` and mailbox files, and password entry for protected files.
 - Words hyphenated across line ends are not rejoined.
 - Excel cell comments, charts, shapes and headers/footers are not extracted.
 - **PowerPoint:** text inside SmartArt diagrams, charts and embedded objects, picture alt text, comments, and slide master or layout text are not extracted. A presentation with more than `MaxPages` slides returns `limit_exceeded`.
 - **OpenDocument:** text in charts, formula objects and embedded documents, picture descriptions, and spreadsheet page headers and footers are not extracted. A time-of-day cell in a spreadsheet is returned as a duration (`14:30:00`). The single-file "flat XML" variants (`.fodt`, `.fods`, `.fodp`) are not recognized. As everywhere, runs of spaces and indentation are collapsed by normalization.
+- **Email:** attachments are named but not opened, so their text is not searchable through the message. An encrypted (S/MIME or PGP) body is not read; the headers are still returned, with a warning. A message is never `corrupt_file`: the parser reads whatever it can from a damaged one.
 - **CSV:** a quoted field may contain line breaks or tabs; they are returned as they are, so such a record spans more than one line of the text.
 - **Legacy `.xls` files:** document properties are not read, and damage is detected less reliably than in the other formats. A file whose workbook cannot be followed at all returns `corrupt_file`, but one damaged inside a single sheet may return the text that could still be read, without a warning. A workbook saved outside a compound file (Excel 4 and earlier) is not recognized.
 

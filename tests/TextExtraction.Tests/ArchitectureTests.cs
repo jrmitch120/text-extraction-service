@@ -73,7 +73,7 @@ public sealed class ArchitectureTests
             typeof(ITextExtractor).Assembly.GetReferencedAssemblies().Select(a => a.Name!),
             name => Assert.True(name.StartsWith("System.", StringComparison.Ordinal) || name.StartsWith("Microsoft.Extensions.", StringComparison.Ordinal), name));
         Assert.Equal(
-            ["AngleSharp", "DocumentFormat.OpenXml", "ExcelDataReader", "PdfPig"],
+            ["AngleSharp", "DocumentFormat.OpenXml", "ExcelDataReader", "MimeKit.Core", "PdfPig"],
             Packages("src/TextExtraction.Extractors/TextExtraction.Extractors.csproj").Order());
     }
 

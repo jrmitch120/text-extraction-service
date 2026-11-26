@@ -14,6 +14,7 @@ Choices made where the specification was silent, and the places the implementati
 8. **Legacy `.xls` is supported, which the spec put out of scope for v1.** Added on request after the first version. `XlsTextExtractor` (format id `xls`) uses ExcelDataReader's binary reader and shares the sheet-to-text code (`WorkbookText`) and the `Extraction:Xlsx` settings with the `.xlsx` extractor. The spec's rule that a compound file under the `.xls` extension is `unsupported_file_type` now applies only when the container holds no workbook; the registry itself is unchanged, because the new extractor claims real workbooks in the signature pass, before the compound-file rule runs.
 9. **PowerPoint and CSV are supported**, both listed by the spec as formats expected later and added on request. `SegmentKind.Slide` is new, so the API's segment `kind` can now be `slide`; the registry's list of extensions that turn a compound file into `password_protected` gained `.pptx`, `.pptm`, `.ppsx` and `.ppsm`.
 10. **More formats and extensions, added on request:** OpenDocument text, spreadsheets and presentations; Excel binary workbooks (`.xlsb`); the template and macro-enabled variants of the Office formats; SVG; and a wider list of plain-text extensions.
+11. **Email (`.eml`) is supported, with a new dependency.** Added on request. `MimeKit.Core` 5.0.0 (MIT) parses the message; it is the MimeKit package without the cryptography part and brings no further dependencies on .NET 10.
 
 ## Additions the spec did not name
 
@@ -57,6 +58,15 @@ Choices made where the specification was silent, and the places the implementati
 - `.xlsb` is read by the `xlsx` extractor (ExcelDataReader reads both; the package differs only in holding `xl/workbook.bin`), so its `format` is `xlsx`. `values.xlsb` and `unicode.xlsb` are files written by Excel, taken from the ExcelDataReader test data (MIT licence), where they are `NumDoubleDateBoolString.xlsb` and `UnicodeChars.xlsb`.
 - `.svg` goes through the XML extractor, which now skips `script` and `style` elements in the SVG namespace.
 - The plain-text extractor accepts `.rst`, `.log`, `.json`, `.jsonl`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg` and `.conf`. Their content is returned as text, syntax included; nothing is parsed.
+
+**Email**
+
+- `EmlTextExtractor` (format id `eml`) is chosen by extension and then checks that the content opens with a header block holding at least one well-known header, so prose saved as `.eml` is `unsupported_file_type`.
+- The text is the `Subject`, `From`, `To`, `Cc` and `Bcc` lines, then the body, then one `Attachments:` line. Other headers (routing, ids, dates) are left out of the text; the sent date is in `metadata.createdUtc`.
+- Where the body is offered in several forms, plain text wins; an HTML-only body goes through the HTML extractor's visible-text rules. Pictures the HTML refers to by content id are not listed as attachments.
+- Attachments are named, not extracted. Reading them would mean running the whole pipeline (limits, timeout, detection) inside an extractor; the consuming service can submit attachments as files of their own. An attached message (`message/rfc822`) is the exception: it is text of the same kind, so it is included, to a depth of 10.
+- An encrypted body produces a warning rather than `password_protected`, because the headers are still worth returning.
+- Attachment bodies are read from the temp file on demand rather than copied into memory.
 
 **CSV**
 

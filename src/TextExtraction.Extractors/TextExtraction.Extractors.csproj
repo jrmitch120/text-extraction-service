@@ -6,6 +6,7 @@
     <PackageReference Include="AngleSharp" />
     <PackageReference Include="DocumentFormat.OpenXml" />
     <PackageReference Include="ExcelDataReader" />
+    <PackageReference Include="MimeKit.Core" />
     <PackageReference Include="PdfPig" />
   </ItemGroup>
 </Project>

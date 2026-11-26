@@ -59,6 +59,13 @@ public sealed class HtmlTextExtractor : ITextExtractor
         }
     }
 
+    /// <summary>The visible text of an HTML fragment or page that is already decoded, such as the body of an email.</summary>
+    internal static string VisibleText(string html, ExtractionOptions options, List<string> warnings, CancellationToken ct)
+    {
+        using var document = new HtmlParser().ParseDocument(html);
+        return document.Body is { } body ? VisibleText(body, options, warnings, ct) : string.Empty;
+    }
+
     /// <summary>Walks the tree without recursion, so deeply nested markup cannot overflow the stack.</summary>
     private static string VisibleText(IHtmlElement body, ExtractionOptions options, List<string> warnings, CancellationToken ct)
     {
