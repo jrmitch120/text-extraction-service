@@ -129,7 +129,7 @@ public sealed class OpenApiTests : IDisposable
 
         string[] Enum(string name) => [.. schemas.GetProperty(name).GetProperty("enum").EnumerateArray().Select(v => v.GetString()!)];
         Assert.Equal(["succeeded", "empty", "needs_ocr"], Enum("ExtractionStatus"));
-        Assert.Equal(["document", "page", "sheet"], Enum("SegmentKind"));
+        Assert.Equal(["document", "page", "sheet", "slide"], Enum("SegmentKind"));
         Assert.Equal(
             ["missing_file", "file_too_large", "unsupported_file_type", "password_protected", "corrupt_file", "limit_exceeded", "extraction_timeout", "busy", "internal_error"],
             Enum("ErrorCode"));

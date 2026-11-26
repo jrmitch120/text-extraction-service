@@ -7,12 +7,18 @@ using DocumentFormat.OpenXml.Packaging;
 
 namespace TextExtraction.Tests.Fixtures;
 
-/// <summary>Builds Word and Excel packages in memory from raw part XML.</summary>
+/// <summary>Builds Word, Excel and PowerPoint packages in memory from raw part XML.</summary>
 internal static class OfficeBuilder
 {
     public const string W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    private const string PresentationNamespaces =
+        "xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" " +
+        "xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" " +
+        $"xmlns:r=\"{R}\" " +
+        "xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\"";
 
     private const string WordNamespaces =
         $"xmlns:w=\"{W}\" xmlns:r=\"{R}\" " +
@@ -107,6 +113,49 @@ internal static class OfficeBuilder
                 workbook.AddNewPart<VbaProjectPart>().FeedData(vba);
             }
 
+            configure?.Invoke(document);
+        }
+
+        return stream.ToArray();
+    }
+
+    /// <summary>A slide for <see cref="Pptx"/>: the XML of its shapes, and of the shapes on its notes page.</summary>
+    public sealed record Slide(string ShapesXml, string? NotesShapesXml = null, bool Hidden = false);
+
+    /// <summary>A text shape with one paragraph per line, optionally a placeholder of the given type ("title", "body", "sldNum" ...).</summary>
+    public static string Shape(string? placeholder, params string[] paragraphs) =>
+        "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Shape\" descr=\"alttextsecret\"/><p:cNvSpPr/><p:nvPr>" +
+        (placeholder is null ? string.Empty : $"<p:ph type=\"{placeholder}\"/>") +
+        "</p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/>" +
+        string.Concat(paragraphs.Select(AP)) + "</p:txBody></p:sp>";
+
+    /// <summary>A DrawingML paragraph holding one run of text.</summary>
+    public static string AP(string text) => $"<a:p><a:r><a:rPr lang=\"en-US\"/><a:t>{SecurityElement.Escape(text)}</a:t></a:r></a:p>";
+
+    /// <summary>
+    /// A presentation. The slide parts are added to the package in reverse, so their part names
+    /// (slide1.xml ...) run against the presentation order, as happens once slides are rearranged.
+    /// </summary>
+    public static byte[] Pptx(IReadOnlyList<Slide> slides, Action<PresentationDocument>? configure = null)
+    {
+        const string group = "<p:nvGrpSpPr><p:cNvPr id=\"1\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>";
+        using var stream = new MemoryStream();
+        using (var document = PresentationDocument.Create(stream, PresentationDocumentType.Presentation))
+        {
+            var presentation = document.AddPresentationPart();
+            for (var i = slides.Count - 1; i >= 0; i--)
+            {
+                var slidePart = presentation.AddNewPart<SlidePart>($"rIdSlide{i + 1}");
+                var show = slides[i].Hidden ? " show=\"0\"" : string.Empty;
+                Feed(slidePart, $"<p:sld {PresentationNamespaces}{show}><p:cSld><p:spTree>{group}{slides[i].ShapesXml}</p:spTree></p:cSld></p:sld>");
+                if (slides[i].NotesShapesXml is { } notes)
+                {
+                    Feed(slidePart.AddNewPart<NotesSlidePart>(), $"<p:notes {PresentationNamespaces}><p:cSld><p:spTree>{group}{notes}</p:spTree></p:cSld></p:notes>");
+                }
+            }
+
+            var ids = string.Concat(slides.Select((_, i) => $"<p:sldId id=\"{256 + i}\" r:id=\"rIdSlide{i + 1}\"/>"));
+            Feed(presentation, $"<p:presentation {PresentationNamespaces}><p:sldIdLst>{ids}</p:sldIdLst><p:sldSz cx=\"9144000\" cy=\"6858000\"/><p:notesSz cx=\"6858000\" cy=\"9144000\"/></p:presentation>");
             configure?.Invoke(document);
         }
 

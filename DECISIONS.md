@@ -12,6 +12,7 @@ Choices made where the specification was silent, and the places the implementati
 6. **The pipeline, not each extractor, runs the ZIP bomb check.** It runs on any upload that starts with the ZIP signature, before detection, so it covers every current and future ZIP-based extractor without their cooperation. `ZipArchiveGuard` is public for extractors used outside the pipeline.
 7. **The extract endpoint reads the multipart body itself** rather than binding `IFormFile`. Form binding would buffer the whole upload (a second temp copy outside `TempDirectory`) before the handler ran, which defeats "no in-memory buffering" and "reject while streaming". The request body is therefore described in the OpenAPI document by a transformer. A consequence: a second part can only be detected after the first has been consumed, so a two-part request is extracted and then rejected with `missing_file`.
 8. **Legacy `.xls` is supported, which the spec put out of scope for v1.** Added on request after the first version. `XlsTextExtractor` (format id `xls`) uses ExcelDataReader's binary reader and shares the sheet-to-text code (`WorkbookText`) and the `Extraction:Xlsx` settings with the `.xlsx` extractor. The spec's rule that a compound file under the `.xls` extension is `unsupported_file_type` now applies only when the container holds no workbook; the registry itself is unchanged, because the new extractor claims real workbooks in the signature pass, before the compound-file rule runs.
+9. **PowerPoint and CSV are supported**, both listed by the spec as formats expected later and added on request. `SegmentKind.Slide` is new, so the API's segment `kind` can now be `slide`; the registry's list of extensions that turn a compound file into `password_protected` gained `.pptx`, `.pptm`, `.ppsx` and `.ppsm`.
 
 ## Additions the spec did not name
 
@@ -28,6 +29,22 @@ Choices made where the specification was silent, and the places the implementati
 - ExcelDataReader reports a workbook stream it cannot follow as a workbook with no sheets, without an error; the extractor turns that into `corrupt_file`.
 - Document properties are not read: they sit in an OLE property stream that would need a further parser. `metadata` is empty for `xls`.
 - The `.xls` fixtures are committed binaries built by `tests/TextExtraction.Tests/Fixtures/make_xls_fixtures.py` (xlwt, with cached formula results and RC4 encryption applied by the script; each file is read back with xlrd, the encrypted ones after decryption with `msoffcrypto-tool`). They were not saved from Excel, and there is no Excel 5/95 (`Book` stream) fixture.
+
+**PowerPoint**
+
+- One `PptxTextExtractor` (format id `pptx`) covers presentations, slide shows and their macro-enabled variants, which differ only in content type. Slides are read in the order of the presentation's slide list, not the order of the parts in the package.
+- A segment's `index` is the slide number, so a deck with hidden slides left out has gaps, as a workbook with hidden sheets does. Its `label` is the text of the slide's title placeholder, or null. The title is also part of the slide text; unlike sheet names, the label is not written into `text` a second time.
+- Speaker notes follow the slide's own text in the same segment. From a notes page only the body placeholder is read: the page also carries the slide image, number and date. On slides, the slide-number and date placeholders are dropped as noise; footers are kept.
+- The slide count is held to `MaxPages`, by the extractor.
+- `metadata.pageCount` stays null: it is documented as a page count and slides are reported through the segments.
+- The Word extractor's layout writer (`FlowWriter`) moved to its own file and is shared: table rows become lines with tab-separated cells in both formats.
+- `encrypted.pptx` is produced by the same script as the other encrypted Office fixtures.
+
+**CSV**
+
+- `CsvTextExtractor` (format id `csv`, `.csv` and `.tsv`) uses ExcelDataReader's CSV reader, already a dependency, and returns one `document` segment shaped like a worksheet. It is chosen by extension, like the other text formats.
+- The separator is detected among comma, semicolon, tab and pipe (ExcelDataReader's default list without `#`, which is more often data than a separator). The encoding is a byte order mark, else UTF-8 if the file is valid UTF-8, else Windows-1252; unlike the plain-text extractor, no warning is given for the Windows-1252 case, because the reader does not report which encoding it settled on.
+- Values are not interpreted: a CSV has no types, so numbers and dates come back exactly as written.
 
 **Pipeline**
 

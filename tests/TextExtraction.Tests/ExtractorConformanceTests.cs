@@ -161,6 +161,20 @@ public sealed class XlsConformanceTests : ExtractorConformanceTests
         base.ForeignFixtures.Append(Samples.DocxPasswordProtected).Append(Samples.XlsxPasswordProtected);
 }
 
+public sealed class PptxConformanceTests : ExtractorConformanceTests
+{
+    protected override ITextExtractor CreateExtractor() => new PptxTextExtractor(Microsoft.Extensions.Options.Options.Create(new PptxExtractorOptions()));
+
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["pptx"];
+}
+
+public sealed class CsvConformanceTests : ExtractorConformanceTests
+{
+    protected override ITextExtractor CreateExtractor() => new CsvTextExtractor();
+
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["csv"];
+}
+
 public sealed class HtmlConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new HtmlTextExtractor();

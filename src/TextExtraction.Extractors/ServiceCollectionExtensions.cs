@@ -15,6 +15,7 @@ public static class ServiceCollectionExtensions
             .Validate(o => o.MinCharsPerPage >= 0, $"{PdfExtractorOptions.SectionName}:{nameof(PdfExtractorOptions.MinCharsPerPage)} must be 0 or greater.")
             .ValidateOnStart();
         services.AddOptions<XlsxExtractorOptions>().BindConfiguration(XlsxExtractorOptions.SectionName);
+        services.AddOptions<PptxExtractorOptions>().BindConfiguration(PptxExtractorOptions.SectionName);
         services.AddOptions<XmlExtractorOptions>().BindConfiguration(XmlExtractorOptions.SectionName);
 
         return services
@@ -22,8 +23,10 @@ public static class ServiceCollectionExtensions
             .AddTextExtractor<DocxTextExtractor>()
             .AddTextExtractor<XlsxTextExtractor>()
             .AddTextExtractor<XlsTextExtractor>()
+            .AddTextExtractor<PptxTextExtractor>()
             .AddTextExtractor<HtmlTextExtractor>()
             .AddTextExtractor<XmlTextExtractor>()
+            .AddTextExtractor<CsvTextExtractor>()
             .AddTextExtractor<PlainTextExtractor>();
     }
 }

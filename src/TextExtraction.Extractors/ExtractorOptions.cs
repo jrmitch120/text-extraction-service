@@ -18,6 +18,18 @@ public sealed class XlsxExtractorOptions
     public bool IncludeHiddenSheets { get; set; } = true;
 }
 
+/// <summary>Bound from <c>Extraction:Pptx</c>.</summary>
+public sealed class PptxExtractorOptions
+{
+    public const string SectionName = "Extraction:Pptx";
+
+    /// <summary>Whether each slide's speaker notes follow its text.</summary>
+    public bool IncludeSpeakerNotes { get; set; } = true;
+
+    /// <summary>Whether slides marked as hidden are extracted.</summary>
+    public bool IncludeHiddenSlides { get; set; } = true;
+}
+
 /// <summary>Bound from <c>Extraction:Xml</c>.</summary>
 public sealed class XmlExtractorOptions
 {

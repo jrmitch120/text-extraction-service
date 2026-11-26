@@ -39,7 +39,7 @@ public sealed record TextSegment(SegmentKind Kind, int Index, string? Label, str
 public enum DetectionMode { Signature, Extension }
 
 /// <summary>The unit a segment represents. Extend as formats are added.</summary>
-public enum SegmentKind { Document, Page, Sheet }
+public enum SegmentKind { Document, Page, Sheet, Slide }
 
 /// <summary>Document properties, each null when the format or file does not carry it.</summary>
 public sealed record DocumentMetadata(

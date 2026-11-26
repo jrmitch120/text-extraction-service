@@ -315,6 +315,146 @@ public sealed class FormatTests : IDisposable
         await Assert.ThrowsAsync<UnsupportedFileTypeException>(() => _pipeline.ExtractAsync(Samples.DocxPasswordProtected, "letter.xls"));
     }
 
+    // ---------- PowerPoint ----------
+
+    private const string Slide1 = "Quarterly\nreview\nPrepared by Finance\nFooter text\nGreet the audience\nMention the audit";
+
+    private const string Slide2 =
+        "Results\nRevenue grew\nCosts fell\n" +
+        "Region\tRevenue\n" +
+        "North and East\t1200\n" +
+        "Grouped text\nPreferred text\nFree text box";
+
+    [Fact]
+    public async Task Pptx_returns_one_segment_per_slide_in_presentation_order_with_notes()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PptxNormal, "deck.pptx");
+
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("pptx", result.FormatId);
+        Assert.All(result.Segments, s => Assert.Equal(SegmentKind.Slide, s.Kind));
+        Assert.Equal([1, 2, 3], result.Segments.Select(s => s.Index));
+        Assert.Equal(["Quarterly review", "Results", null], result.Segments.Select(s => s.Label));
+        Assert.Equal(Slide1, result.Segments[0].Text);
+        Assert.Equal(Slide2, result.Segments[1].Text);
+        Assert.Equal("hidden slide text\n" + Samples.NonAscii + "\nhidden slide note", result.Segments[2].Text);
+        Assert.Equal(Slide1 + "\n\n" + Slide2 + "\n\n" + result.Segments[2].Text, result.Text);
+        Assert.Empty(result.Warnings);
+
+        // Slide number and date placeholders, the rest of the notes page, alt text and fallback content are left out.
+        Assert.DoesNotContain("41", result.Text);
+        Assert.DoesNotContain("42", result.Text);
+        Assert.DoesNotContain("secret", result.Text);
+        Assert.Equal(
+            new DocumentMetadata("Quarterly review deck", "Jane Doe", null, new DateTimeOffset(2026, 4, 1, 10, 0, 0, TimeSpan.Zero), null),
+            result.Metadata);
+    }
+
+    [Theory]
+    [InlineData("show.ppsx")]
+    [InlineData("macros.pptm")]
+    [InlineData("misnamed.docx")]
+    [InlineData("noextension")]
+    public async Task Pptx_is_recognized_by_content(string fileName)
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PptxNormal, fileName);
+        Assert.Equal("pptx", result.FormatId);
+    }
+
+    [Fact]
+    public async Task Pptx_notes_and_hidden_slides_can_be_left_out()
+    {
+        using var pipeline = new InProcessPipeline(new()
+        {
+            ["Extraction:Pptx:IncludeSpeakerNotes"] = "false",
+            ["Extraction:Pptx:IncludeHiddenSlides"] = "false",
+        });
+        var result = await pipeline.ExtractAsync(Samples.PptxNormal, "deck.pptx");
+
+        // A skipped slide keeps its number.
+        Assert.Equal([1, 2], result.Segments.Select(s => s.Index));
+        Assert.Equal("Quarterly\nreview\nPrepared by Finance\nFooter text", result.Segments[0].Text);
+        Assert.DoesNotContain("Greet the audience", result.Text);
+        Assert.DoesNotContain("hidden slide", result.Text);
+    }
+
+    [Fact]
+    public async Task Pptx_without_text_is_empty()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.PptxEmpty, "empty.pptx");
+        Assert.Equal(ExtractionStatus.Empty, result.Status);
+        Assert.Equal(string.Empty, result.Text);
+        Assert.Single(result.Segments);
+        Assert.Null(result.Segments[0].Label);
+    }
+
+    [Fact]
+    public async Task Pptx_slide_count_is_held_to_the_page_limit()
+    {
+        using var pipeline = new InProcessPipeline(new() { ["Extraction:MaxPages"] = "2" });
+        var ex = await Assert.ThrowsAsync<LimitExceededException>(() => pipeline.ExtractAsync(Samples.PptxNormal, "deck.pptx"));
+        Assert.Equal(LimitKind.Pages, ex.Limit);
+    }
+
+    [Fact]
+    public async Task Pptx_failures_are_mapped()
+    {
+        await Assert.ThrowsAsync<PasswordProtectedException>(() => _pipeline.ExtractAsync(Samples.PptxPasswordProtected, "locked.pptx"));
+        await Assert.ThrowsAsync<PasswordProtectedException>(() => _pipeline.ExtractAsync(Samples.PptxPasswordProtected, "locked.ppsx"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.PptxCorrupt, "broken.pptx"));
+        await Assert.ThrowsAsync<CorruptFileException>(() => _pipeline.ExtractAsync(Samples.PptxTruncated, "truncated.pptx"));
+    }
+
+    // ---------- CSV ----------
+
+    [Fact]
+    public async Task Csv_returns_tab_separated_fields_one_record_per_line()
+    {
+        var result = await _pipeline.ExtractAsync(Samples.CsvNormal, "people.csv");
+
+        Assert.Equal(ExtractionStatus.Succeeded, result.Status);
+        Assert.Equal("csv", result.FormatId);
+        var segment = Assert.Single(result.Segments);
+        Assert.Equal(SegmentKind.Document, segment.Kind);
+        Assert.Null(segment.Label);
+        Assert.Equal(Samples.CsvRows, result.Text);
+        Assert.Empty(result.Warnings);
+    }
+
+    [Fact]
+    public async Task Csv_separator_is_detected()
+    {
+        var semicolons = await _pipeline.ExtractAsync(Samples.CsvSemicolons, "amounts.csv");
+        Assert.Equal("Name\tAmount\nAda\t1,5\nGrace\t2,25", semicolons.Text);
+
+        var tabs = await _pipeline.ExtractAsync(Samples.Tsv, "amounts.tsv");
+        Assert.Equal("csv", tabs.FormatId);
+        Assert.Equal("Name\tAmount\nAda\t1,5\nGrace\t2;25", tabs.Text);
+    }
+
+    [Fact]
+    public async Task Csv_encoding_is_detected()
+    {
+        var utf8 = await _pipeline.ExtractAsync(Samples.CsvNonAscii, "words.csv");
+        Assert.Equal($"word\ttranslation\n{Samples.NonAscii}\t{Samples.NonAscii}", utf8.Text);
+
+        var utf16 = await _pipeline.ExtractAsync(Samples.CsvUtf16Bom, "words.csv");
+        Assert.Equal($"word\tnote\n{Samples.NonAscii}\tsecond", utf16.Text);
+
+        var windows1252 = await _pipeline.ExtractAsync(Samples.CsvWindows1252, "drinks.csv");
+        Assert.Equal("Name\tDrink\nZo\u00EB\tcaf\u00E9 cr\u00E8me", windows1252.Text);
+    }
+
+    [Fact]
+    public async Task Csv_without_values_is_empty_and_binary_content_is_unsupported()
+    {
+        var blank = await _pipeline.ExtractAsync(Samples.CsvBlank, "blank.csv");
+        Assert.Equal(ExtractionStatus.Empty, blank.Status);
+        Assert.Single(blank.Segments);
+
+        await Assert.ThrowsAsync<UnsupportedFileTypeException>(() => _pipeline.ExtractAsync(Samples.RandomBytes, "binary.csv"));
+    }
+
     // ---------- HTML ----------
 
     [Fact]
@@ -454,7 +594,7 @@ public sealed class FormatTests : IDisposable
 
     public static TheoryData<string, string> NormalFixtures => new()
     {
-        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "xls", "a.xls" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
+        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "xls", "a.xls" }, { "pptx", "a.pptx" }, { "csv", "a.csv" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
     };
 
     [Theory]

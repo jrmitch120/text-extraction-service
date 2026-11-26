@@ -78,6 +78,9 @@ public sealed class RegistryTests
     [InlineData("locked.docx", true)]
     [InlineData("locked.XLSX", true)]
     [InlineData("locked.xlsm", true)]
+    [InlineData("locked.pptx", true)]
+    [InlineData("locked.PPSX", true)]
+    [InlineData("legacy.ppt", false)]
     [InlineData("legacy.doc", false)]
     [InlineData("legacy.xls", false)]
     [InlineData("mystery.txt", false)]
@@ -135,9 +138,11 @@ public sealed class RegistryTests
     public void Default_registration_lists_the_built_in_formats_in_order()
     {
         using var pipeline = new InProcessPipeline();
-        Assert.Equal(["pdf", "docx", "xlsx", "xls", "html", "xml", "text"], pipeline.Service.SupportedFormats.Select(f => f.FormatId));
+        Assert.Equal(["pdf", "docx", "xlsx", "xls", "pptx", "html", "xml", "csv", "text"], pipeline.Service.SupportedFormats.Select(f => f.FormatId));
         Assert.Equal([".xlsx", ".xlsm"], pipeline.Service.SupportedFormats[2].FileExtensions);
         Assert.Equal([".xls"], pipeline.Service.SupportedFormats[3].FileExtensions);
+        Assert.Equal([".pptx", ".pptm", ".ppsx", ".ppsm"], pipeline.Service.SupportedFormats[4].FileExtensions);
+        Assert.Equal([".csv", ".tsv"], pipeline.Service.SupportedFormats[7].FileExtensions);
     }
 }
 

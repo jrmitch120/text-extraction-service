@@ -186,6 +186,84 @@ internal static class Samples
     public static readonly byte[] ZipBomb = Zip(
         [.. PackageScaffold("word/document.xml", DocxContentType), ("word/document.xml", new byte[32 * 1024 * 1024])]);
 
+    // ---------- PowerPoint ----------
+
+    private static readonly string SlideTable =
+        "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"5\" name=\"Table\"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm/>" +
+        "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\"><a:tbl><a:tblPr/><a:tblGrid><a:gridCol w=\"100\"/><a:gridCol w=\"100\"/></a:tblGrid>" +
+        "<a:tr h=\"10\"><a:tc><a:txBody><a:bodyPr/>" + AP("Region") + "</a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/>" + AP("Revenue") + "</a:txBody><a:tcPr/></a:tc></a:tr>" +
+        "<a:tr h=\"10\"><a:tc><a:txBody><a:bodyPr/>" + AP("North") + AP("and East") + "</a:txBody><a:tcPr/></a:tc><a:tc><a:txBody><a:bodyPr/>" + AP("1200") + "</a:txBody><a:tcPr/></a:tc></a:tr>" +
+        "</a:tbl></a:graphicData></a:graphic></p:graphicFrame>";
+
+    private static readonly Slide[] Deck =
+    [
+        new(
+            // The title is split across runs and a line break; the number and date placeholders are noise.
+            "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Title\"/><p:cNvSpPr/><p:nvPr><p:ph type=\"ctrTitle\"/></p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/>" +
+                "<a:p><a:r><a:t>Quarterly</a:t></a:r><a:br/><a:r><a:t>review</a:t></a:r></a:p></p:txBody></p:sp>" +
+            Shape("subTitle", "Prepared by Finance") +
+            Shape("sldNum", "41") +
+            Shape("dt", "datesecret") +
+            Shape("ftr", "Footer text"),
+            NotesShapesXml: Shape("sldImg") + Shape("body", "Greet the audience", "Mention the audit") + Shape("sldNum", "42") + Shape(null, "notespagesecret")),
+        new(
+            Shape("title", "Results") +
+            Shape("body", "Revenue grew", "Costs fell") +
+            SlideTable +
+            "<p:grpSp><p:nvGrpSpPr><p:cNvPr id=\"7\" name=\"Group\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>" + Shape(null, "Grouped text") + "</p:grpSp>" +
+            "<mc:AlternateContent><mc:Choice Requires=\"a14\" xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\">" + Shape(null, "Preferred text") + "</mc:Choice>" +
+                "<mc:Fallback>" + Shape(null, "fallbacksecret") + "</mc:Fallback></mc:AlternateContent>" +
+            Shape(null, "Free text box")),
+        new(Shape(null, "hidden slide text", NonAscii), NotesShapesXml: Shape("body", "hidden slide note"), Hidden: true),
+    ];
+
+    public static readonly byte[] PptxNormal = Pptx(Deck, d =>
+    {
+        d.PackageProperties.Title = "Quarterly review deck";
+        d.PackageProperties.Creator = "Jane Doe";
+        d.PackageProperties.Modified = new DateTime(2026, 4, 1, 10, 0, 0, DateTimeKind.Utc);
+    });
+
+    public static readonly byte[] PptxNonAscii = Pptx([new(Shape("title", NonAscii))]);
+
+    /// <summary>One slide holding a picture-less, text-less shape.</summary>
+    public static readonly byte[] PptxEmpty = Pptx([new(Shape("title"))]);
+
+    public static byte[] PptxPasswordProtected => File("encrypted.pptx");
+
+    public static readonly byte[] PptxTruncated = PptxNormal[..^120];
+
+    /// <summary>A sound package in which one slide is cut off mid-element.</summary>
+    public static readonly byte[] PptxCorrupt = Repack(PptxNormal, (name, content) => name.EndsWith("slide2.xml") ? content[..(content.Length / 2)] : content);
+
+    // ---------- CSV ----------
+
+    public const string CsvRows =
+        "Name\tCity\tNote\n" +
+        "Ada Lovelace\tLondon\tWrote \"notes\", at length\n" +
+        "Grace Hopper\tArlington\n" +
+        "Linus\tHelsinki\tkernel; git";
+
+    public static readonly byte[] CsvNormal = Utf8(
+        "Name,City,Note\r\n" +
+        "Ada Lovelace,London,\"Wrote \"\"notes\"\", at length\"\r\n" +
+        "\r\n" +
+        "Grace Hopper,Arlington,\r\n" +
+        "Linus,Helsinki,kernel; git\r\n");
+
+    public static readonly byte[] CsvNonAscii = Utf8($"word,translation\n{NonAscii},{NonAscii}\n");
+
+    public static readonly byte[] CsvSemicolons = Utf8("Name;Amount\nAda;1,5\nGrace;2,25\n");
+
+    public static readonly byte[] Tsv = Utf8("Name\tAmount\nAda\t1,5\nGrace\t2;25\n");
+
+    /// <summary>No byte order mark and not valid UTF-8.</summary>
+    public static readonly byte[] CsvWindows1252 = Windows1252.GetBytes("Name,Drink\nZoë,café crème\n");
+
+    public static readonly byte[] CsvUtf16Bom = [.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes($"word,note\n{NonAscii},second\n")];
+
+    public static readonly byte[] CsvBlank = Utf8("\n  \n,,\n");
+
     // ---------- HTML ----------
 
     private const string HtmlPage = """
@@ -295,6 +373,8 @@ internal static class Samples
         ["docx"] = [DocxNormal, DocxNonAscii, DocxEmpty],
         ["xlsx"] = [XlsxNormal, XlsmWithMacro, XlsxEmpty],
         ["xls"] = [XlsNormal, XlsDefaultPassword, XlsEmpty],
+        ["pptx"] = [PptxNormal, PptxNonAscii, PptxEmpty],
+        ["csv"] = [CsvNormal, CsvNonAscii, CsvSemicolons, Tsv, CsvWindows1252, CsvUtf16Bom],
         ["html"] = [HtmlNormal, HtmlNonAscii, HtmlMalformed, HtmlEmpty],
         ["xml"] = [XmlNormal, XmlNonAscii],
         ["text"] = [TextUtf8, TextUtf16Bom, TextUtf8Bom, TextWindows1252, Markdown],

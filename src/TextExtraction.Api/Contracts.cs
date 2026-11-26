@@ -47,13 +47,13 @@ public sealed class ExtractResponse
 /// <summary>One ordered piece of the document.</summary>
 public sealed class SegmentResponse
 {
-    /// <summary>What the segment represents: a whole document body, a page or a sheet.</summary>
+    /// <summary>What the segment represents: a whole document body, a page, a sheet or a slide.</summary>
     public required SegmentKind Kind { get; init; }
 
-    /// <summary>1-based position: the page number, the sheet position, or 1 for a single-body document.</summary>
+    /// <summary>1-based position: the page number, the sheet position, the slide number, or 1 for a single-body document.</summary>
     public required int Index { get; init; }
 
-    /// <summary>The sheet name for a spreadsheet; null otherwise.</summary>
+    /// <summary>The sheet name for a spreadsheet, the slide title for a presentation (null when the slide has none); null otherwise.</summary>
     public required string? Label { get; init; }
 
     /// <summary>The normalized text of this segment.</summary>
