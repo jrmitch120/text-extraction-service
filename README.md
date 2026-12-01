@@ -211,3 +211,7 @@ Failures are exceptions deriving from `TextExtractionException`, each with a sta
 - **Legacy `.xls` files:** document properties are not read, and damage is detected less reliably than in the other formats. A file whose workbook cannot be followed at all returns `corrupt_file`, but one damaged inside a single sheet may return the text that could still be read, without a warning. A workbook saved outside a compound file (Excel 4 and earlier) is not recognized.
 
 See [DECISIONS.md](DECISIONS.md) for the choices made where the specification was silent.
+
+## License
+
+[MIT](LICENSE)
