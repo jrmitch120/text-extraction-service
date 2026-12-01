@@ -26,7 +26,7 @@ public abstract class ExtractorConformanceTests
     public void Describes_itself_consistently()
     {
         var extractor = CreateExtractor();
-        Assert.Matches("^[a-z][a-z0-9]*$", extractor.FormatId);
+        Assert.Matches("^[a-z][a-z0-9]*(-[a-z0-9]+)*$", extractor.FormatId);
         Assert.NotEmpty(extractor.FileExtensions);
         Assert.All(extractor.FileExtensions, e => Assert.Matches(@"^\.[a-z0-9]+$", e));
     }
@@ -140,21 +140,21 @@ public sealed class DocxConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new DocxTextExtractor();
 
-    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["docx"];
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["word"];
 }
 
 public sealed class XlsxConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new XlsxTextExtractor(Microsoft.Extensions.Options.Options.Create(new XlsxExtractorOptions()));
 
-    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["xlsx"];
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["excel"];
 }
 
 public sealed class XlsConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new XlsTextExtractor(Microsoft.Extensions.Options.Options.Create(new XlsxExtractorOptions()));
 
-    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["xls"];
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["excel-legacy"];
 
     // Encrypted modern Office files share the compound-file signature but hold no workbook stream.
     protected override IEnumerable<byte[]> ForeignFixtures =>
@@ -165,7 +165,7 @@ public sealed class PptxConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new PptxTextExtractor(Microsoft.Extensions.Options.Options.Create(new PptxExtractorOptions()));
 
-    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["pptx"];
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["powerpoint"];
 }
 
 public sealed class CsvConformanceTests : ExtractorConformanceTests
@@ -179,28 +179,28 @@ public sealed class OdtConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new OdtTextExtractor();
 
-    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["odt"];
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["opendocument-text"];
 }
 
 public sealed class OdsConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new OdsTextExtractor(Microsoft.Extensions.Options.Options.Create(new XlsxExtractorOptions()));
 
-    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["ods"];
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["opendocument-spreadsheet"];
 }
 
 public sealed class OdpConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new OdpTextExtractor(Microsoft.Extensions.Options.Options.Create(new PptxExtractorOptions()));
 
-    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["odp"];
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["opendocument-presentation"];
 }
 
 public sealed class EmlConformanceTests : ExtractorConformanceTests
 {
     protected override ITextExtractor CreateExtractor() => new EmlTextExtractor();
 
-    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["eml"];
+    protected override IReadOnlyList<byte[]> OwnFixtures => Samples.ByFormat["email"];
 }
 
 public sealed class HtmlConformanceTests : ExtractorConformanceTests

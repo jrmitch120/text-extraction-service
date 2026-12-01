@@ -15,7 +15,7 @@ public sealed class XlsxTextExtractor(IOptions<XlsxExtractorOptions> options) : 
     private const string BinaryMainPart = "xl/workbook.bin";
     private readonly bool _includeHiddenSheets = options.Value.IncludeHiddenSheets;
 
-    public string FormatId => "xlsx";
+    public string FormatId => "excel";
 
     public IReadOnlyCollection<string> FileExtensions { get; } = [".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm"];
 

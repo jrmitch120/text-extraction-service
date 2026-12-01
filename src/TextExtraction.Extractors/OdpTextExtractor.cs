@@ -9,7 +9,7 @@ namespace TextExtraction.Extractors;
 /// shape and table text, then the speaker notes. Shares the <c>Extraction:Pptx</c> settings.
 /// </summary>
 public sealed class OdpTextExtractor(IOptions<PptxExtractorOptions> options)
-    : OpenDocumentTextExtractor("odp", "application/vnd.oasis.opendocument.presentation", ".odp", ".otp")
+    : OpenDocumentTextExtractor("opendocument-presentation", "application/vnd.oasis.opendocument.presentation", ".odp", ".otp")
 {
     private readonly bool _includeSpeakerNotes = options.Value.IncludeSpeakerNotes;
     private readonly bool _includeHiddenSlides = options.Value.IncludeHiddenSlides;

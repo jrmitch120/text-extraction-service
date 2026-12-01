@@ -20,7 +20,7 @@ public sealed class EmlTextExtractor : ITextExtractor
         "from:", "to:", "subject:", "date:", "received:", "message-id:", "mime-version:", "return-path:", "delivered-to:", "content-type:",
     ];
 
-    public string FormatId => "eml";
+    public string FormatId => "email";
 
     public IReadOnlyCollection<string> FileExtensions { get; } = [".eml"];
 

@@ -15,7 +15,7 @@ public sealed class DocxTextExtractor : ITextExtractor
     private const string Strict = "http://purl.oclc.org/ooxml/wordprocessingml/main";
     private const string MarkupCompatibility = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 
-    public string FormatId => "docx";
+    public string FormatId => "word";
 
     public IReadOnlyCollection<string> FileExtensions { get; } = [".docx", ".docm", ".dotx", ".dotm"];
 

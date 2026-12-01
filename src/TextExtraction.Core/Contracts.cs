@@ -3,7 +3,7 @@ namespace TextExtraction.Core;
 /// <summary>Extracts raw text from one file format. Implementations are singletons and must be thread-safe.</summary>
 public interface ITextExtractor
 {
-    /// <summary>Stable lowercase id returned to callers, e.g. "pdf", "docx", "xlsx".</summary>
+    /// <summary>Stable lowercase id returned to callers, named for the document family rather than an extension, e.g. "pdf", "word", "excel".</summary>
     string FormatId { get; }
 
     /// <summary>

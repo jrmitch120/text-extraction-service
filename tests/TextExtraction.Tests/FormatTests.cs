@@ -125,7 +125,7 @@ public sealed class FormatTests : IDisposable
         var text = result.Text;
 
         Assert.Equal(ExtractionStatus.Succeeded, result.Status);
-        Assert.Equal("docx", result.FormatId);
+        Assert.Equal("word", result.FormatId);
         var segment = Assert.Single(result.Segments);
         Assert.Equal((SegmentKind.Document, 1, null), (segment.Kind, segment.Index, segment.Label));
         Assert.Equal(text, segment.Text);
@@ -198,7 +198,7 @@ public sealed class FormatTests : IDisposable
         var result = await _pipeline.ExtractAsync(Samples.XlsxNormal, "sales.xlsx");
 
         Assert.Equal(ExtractionStatus.Succeeded, result.Status);
-        Assert.Equal("xlsx", result.FormatId);
+        Assert.Equal("excel", result.FormatId);
         Assert.Equal(3, result.Segments.Count);
         Assert.All(result.Segments, s => Assert.Equal(SegmentKind.Sheet, s.Kind));
         Assert.Equal([1, 2, 3], result.Segments.Select(s => s.Index));
@@ -225,7 +225,7 @@ public sealed class FormatTests : IDisposable
         var xlsx = await _pipeline.ExtractAsync(Samples.XlsxNormal, "sales.xlsx");
         var xlsm = await _pipeline.ExtractAsync(Samples.XlsmWithMacro, "sales.xlsm");
 
-        Assert.Equal("xlsx", xlsm.FormatId);
+        Assert.Equal("excel", xlsm.FormatId);
         Assert.Equal(xlsx.Text, xlsm.Text);
         Assert.Equal(xlsx.Segments, xlsm.Segments);
         Assert.Empty(xlsm.Warnings);
@@ -267,7 +267,7 @@ public sealed class FormatTests : IDisposable
         var xls = await _pipeline.ExtractAsync(Samples.XlsNormal, "sales.xls");
 
         Assert.Equal(ExtractionStatus.Succeeded, xls.Status);
-        Assert.Equal("xls", xls.FormatId);
+        Assert.Equal("excel-legacy", xls.FormatId);
         Assert.Equal(SalesSheet, xls.Segments[0].Text);
         Assert.Equal(xlsx.Segments, xls.Segments);
         Assert.Equal(xlsx.Text, xls.Text);
@@ -331,7 +331,7 @@ public sealed class FormatTests : IDisposable
         var result = await _pipeline.ExtractAsync(Samples.PptxNormal, "deck.pptx");
 
         Assert.Equal(ExtractionStatus.Succeeded, result.Status);
-        Assert.Equal("pptx", result.FormatId);
+        Assert.Equal("powerpoint", result.FormatId);
         Assert.All(result.Segments, s => Assert.Equal(SegmentKind.Slide, s.Kind));
         Assert.Equal([1, 2, 3], result.Segments.Select(s => s.Index));
         Assert.Equal(["Quarterly review", "Results", null], result.Segments.Select(s => s.Label));
@@ -358,7 +358,7 @@ public sealed class FormatTests : IDisposable
     public async Task Pptx_is_recognized_by_content(string fileName)
     {
         var result = await _pipeline.ExtractAsync(Samples.PptxNormal, fileName);
-        Assert.Equal("pptx", result.FormatId);
+        Assert.Equal("powerpoint", result.FormatId);
     }
 
     [Fact]
@@ -408,13 +408,13 @@ public sealed class FormatTests : IDisposable
     // ---------- Office variants ----------
 
     [Theory]
-    [InlineData("docx", "letter.dotx")]
-    [InlineData("docx", "letter.docm")]
-    [InlineData("docx", "letter.dotm")]
-    [InlineData("xlsx", "sales.xltx")]
-    [InlineData("xlsx", "sales.xltm")]
-    [InlineData("pptx", "deck.potx")]
-    [InlineData("pptx", "deck.potm")]
+    [InlineData("word", "letter.dotx")]
+    [InlineData("word", "letter.docm")]
+    [InlineData("word", "letter.dotm")]
+    [InlineData("excel", "sales.xltx")]
+    [InlineData("excel", "sales.xltm")]
+    [InlineData("powerpoint", "deck.potx")]
+    [InlineData("powerpoint", "deck.potm")]
     public async Task Office_templates_and_macro_variants_are_listed_extensions(string format, string fileName)
     {
         var result = await _pipeline.ExtractAsync(Samples.ByFormat[format][0], fileName);
@@ -427,18 +427,18 @@ public sealed class FormatTests : IDisposable
     public async Task Office_files_saved_as_templates_or_with_macros_are_read()
     {
         var dotx = await _pipeline.ExtractAsync(Samples.DotxTemplate, "letter.dotx");
-        Assert.Equal(("docx", "Template body text"), (dotx.FormatId, dotx.Text));
+        Assert.Equal(("word", "Template body text"), (dotx.FormatId, dotx.Text));
 
         var docm = await _pipeline.ExtractAsync(Samples.DocmDocument, "letter.docm");
-        Assert.Equal(("docx", "Macro document body text"), (docm.FormatId, docm.Text));
+        Assert.Equal(("word", "Macro document body text"), (docm.FormatId, docm.Text));
 
         var xlsx = await _pipeline.ExtractAsync(Samples.XlsxNormal, "sales.xlsx");
         var xltx = await _pipeline.ExtractAsync(Samples.XltxTemplate, "sales.xltx");
-        Assert.Equal("xlsx", xltx.FormatId);
+        Assert.Equal("excel", xltx.FormatId);
         Assert.Equal(xlsx.Segments, xltx.Segments);
 
         var potx = await _pipeline.ExtractAsync(Samples.PotxTemplate, "deck.potx");
-        Assert.Equal(("pptx", "Template slide"), (potx.FormatId, potx.Text));
+        Assert.Equal(("powerpoint", "Template slide"), (potx.FormatId, potx.Text));
 
         Assert.All(new[] { dotx, docm, xltx, potx }, r => Assert.Empty(r.Warnings));
     }
@@ -449,7 +449,7 @@ public sealed class FormatTests : IDisposable
         var result = await _pipeline.ExtractAsync(Samples.XlsbValues, "values.xlsb");
 
         Assert.Equal(ExtractionStatus.Succeeded, result.Status);
-        Assert.Equal("xlsx", result.FormatId);
+        Assert.Equal("excel", result.FormatId);
         Assert.Equal(["Sheet1", "Sheet2", "Sheet3"], result.Segments.Select(s => s.Label));
         Assert.StartsWith(
             "1\t1.02\t2009-05-11\t1\tnext value is null\t2009-05-07 11:01:02\n" +
@@ -473,7 +473,7 @@ public sealed class FormatTests : IDisposable
         var result = await _pipeline.ExtractAsync(Samples.OdtNormal, "report.odt");
 
         Assert.Equal(ExtractionStatus.Succeeded, result.Status);
-        Assert.Equal("odt", result.FormatId);
+        Assert.Equal("opendocument-text", result.FormatId);
         var segment = Assert.Single(result.Segments);
         Assert.Equal(SegmentKind.Document, segment.Kind);
         Assert.Equal(
@@ -508,11 +508,11 @@ public sealed class FormatTests : IDisposable
     public async Task Odt_templates_and_loosely_packaged_files_are_recognized()
     {
         var template = await _pipeline.ExtractAsync(Samples.OttTemplate, "letter.ott");
-        Assert.Equal(("odt", "Template body text"), (template.FormatId, template.Text));
+        Assert.Equal(("opendocument-text", "Template body text"), (template.FormatId, template.Text));
         Assert.Empty(template.Warnings);
 
         var unordered = await _pipeline.ExtractAsync(Samples.OdtUnordered, "noextension");
-        Assert.Equal(("odt", "Unordered package text"), (unordered.FormatId, unordered.Text));
+        Assert.Equal(("opendocument-text", "Unordered package text"), (unordered.FormatId, unordered.Text));
 
         var empty = await _pipeline.ExtractAsync(Samples.OdtEmpty, "empty.odt");
         Assert.Equal(ExtractionStatus.Empty, empty.Status);
@@ -525,7 +525,7 @@ public sealed class FormatTests : IDisposable
         var ods = await _pipeline.ExtractAsync(Samples.OdsNormal, "sales.ods");
 
         Assert.Equal(ExtractionStatus.Succeeded, ods.Status);
-        Assert.Equal("ods", ods.FormatId);
+        Assert.Equal("opendocument-spreadsheet", ods.FormatId);
         Assert.Equal(SalesSheet, ods.Segments[0].Text);
         Assert.Equal(xlsx.Segments, ods.Segments);
         Assert.Equal(xlsx.Text, ods.Text);
@@ -566,7 +566,7 @@ public sealed class FormatTests : IDisposable
         var result = await _pipeline.ExtractAsync(Samples.OdpNormal, "deck.odp");
 
         Assert.Equal(ExtractionStatus.Succeeded, result.Status);
-        Assert.Equal("odp", result.FormatId);
+        Assert.Equal("opendocument-presentation", result.FormatId);
         Assert.All(result.Segments, s => Assert.Equal(SegmentKind.Slide, s.Kind));
         Assert.Equal([1, 2, 3], result.Segments.Select(s => s.Index));
         Assert.Equal(["Quarterly review", "Results", null], result.Segments.Select(s => s.Label));
@@ -617,7 +617,7 @@ public sealed class FormatTests : IDisposable
 
         // The declared type decides, not the extension: a spreadsheet named .odt is still a spreadsheet.
         var misnamed = await _pipeline.ExtractAsync(Samples.OdsNormal, "sales.odt");
-        Assert.Equal("ods", misnamed.FormatId);
+        Assert.Equal("opendocument-spreadsheet", misnamed.FormatId);
         Assert.Single(misnamed.Warnings);
     }
 
@@ -659,7 +659,7 @@ public sealed class FormatTests : IDisposable
         var result = await _pipeline.ExtractAsync(Samples.EmlNormal, "message.eml");
 
         Assert.Equal(ExtractionStatus.Succeeded, result.Status);
-        Assert.Equal("eml", result.FormatId);
+        Assert.Equal("email", result.FormatId);
         var segment = Assert.Single(result.Segments);
         Assert.Equal(SegmentKind.Document, segment.Kind);
         Assert.Equal(
@@ -920,7 +920,7 @@ public sealed class FormatTests : IDisposable
 
     public static TheoryData<string, string> NormalFixtures => new()
     {
-        { "pdf", "a.pdf" }, { "docx", "a.docx" }, { "xlsx", "a.xlsx" }, { "xls", "a.xls" }, { "pptx", "a.pptx" }, { "odt", "a.odt" }, { "ods", "a.ods" }, { "odp", "a.odp" }, { "eml", "a.eml" }, { "csv", "a.csv" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
+        { "pdf", "a.pdf" }, { "word", "a.docx" }, { "excel", "a.xlsx" }, { "excel-legacy", "a.xls" }, { "powerpoint", "a.pptx" }, { "opendocument-text", "a.odt" }, { "opendocument-spreadsheet", "a.ods" }, { "opendocument-presentation", "a.odp" }, { "email", "a.eml" }, { "csv", "a.csv" }, { "html", "a.html" }, { "xml", "a.xml" }, { "text", "a.txt" },
     };
 
     [Theory]

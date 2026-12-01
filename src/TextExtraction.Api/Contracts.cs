@@ -9,7 +9,7 @@ public sealed class ExtractResponse
     /// <summary>Whether the file yielded text (<c>succeeded</c>), no text (<c>empty</c>), or looks like a scan with no text layer (<c>needs_ocr</c>).</summary>
     public required ExtractionStatus Status { get; init; }
 
-    /// <summary>Stable id of the extractor that read the file, for example <c>pdf</c>. Safe to store as the file type.</summary>
+    /// <summary>Stable id of the extractor that read the file, named for the document family (for example <c>pdf</c>, <c>word</c>, <c>excel</c>), not a file extension. It is decided from the content, so it can differ from what the file name suggests. Safe to store as the file type.</summary>
     public required string Format { get; init; }
 
     /// <summary>The file name sent with the upload, if any.</summary>
@@ -82,10 +82,10 @@ public sealed class MetadataResponse
 /// <summary>A file format the service can read.</summary>
 public sealed class FormatResponse
 {
-    /// <summary>Stable id of the format, as returned in <c>format</c> by the extract endpoint.</summary>
+    /// <summary>Stable id of the document family, as returned in <c>format</c> by the extract endpoint (for example <c>word</c>). Not a file extension.</summary>
     public required string Format { get; init; }
 
-    /// <summary>File extensions associated with the format, lowercase with a leading dot.</summary>
+    /// <summary>File extensions read by this format's extractor, lowercase with a leading dot.</summary>
     public required IReadOnlyList<string> Extensions { get; init; }
 }
 

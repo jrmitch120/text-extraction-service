@@ -12,7 +12,7 @@ namespace TextExtraction.Extractors;
 /// <c>Extraction:Xlsx</c> settings.
 /// </summary>
 public sealed class OdsTextExtractor(IOptions<XlsxExtractorOptions> options)
-    : OpenDocumentTextExtractor("ods", "application/vnd.oasis.opendocument.spreadsheet", ".ods", ".ots")
+    : OpenDocumentTextExtractor("opendocument-spreadsheet", "application/vnd.oasis.opendocument.spreadsheet", ".ods", ".ots")
 {
     private const string CalcExtension = "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0";
     private readonly bool _includeHiddenSheets = options.Value.IncludeHiddenSheets;

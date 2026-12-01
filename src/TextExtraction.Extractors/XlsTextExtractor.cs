@@ -14,7 +14,7 @@ public sealed class XlsTextExtractor(IOptions<XlsxExtractorOptions> options) : I
 {
     private readonly bool _includeHiddenSheets = options.Value.IncludeHiddenSheets;
 
-    public string FormatId => "xls";
+    public string FormatId => "excel-legacy";
 
     public IReadOnlyCollection<string> FileExtensions { get; } = [".xls"];
 

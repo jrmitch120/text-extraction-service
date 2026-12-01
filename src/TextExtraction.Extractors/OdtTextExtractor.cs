@@ -7,7 +7,7 @@ namespace TextExtraction.Extractors;
 /// OpenDocument text (.odt, .ott) as one segment: the body, then footnotes and endnotes, then each
 /// distinct page header and footer.
 /// </summary>
-public sealed class OdtTextExtractor() : OpenDocumentTextExtractor("odt", "application/vnd.oasis.opendocument.text", ".odt", ".ott")
+public sealed class OdtTextExtractor() : OpenDocumentTextExtractor("opendocument-text", "application/vnd.oasis.opendocument.text", ".odt", ".ott")
 {
     private protected override List<TextSegment> ReadSegments(OpenDocumentPackage package, ExtractionOptions options, CharBudget budget, CancellationToken ct)
     {

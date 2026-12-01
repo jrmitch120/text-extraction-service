@@ -117,7 +117,7 @@ public sealed class RegistryTests
         using var pipeline = new InProcessPipeline();
         var registry = pipeline.Get<IExtractorRegistry>();
         var extractor = await registry.ResolveAsync(new MemoryStream(Samples.XlsNormal), fileName, CancellationToken.None);
-        Assert.Equal("xls", extractor.FormatId);
+        Assert.Equal("excel-legacy", extractor.FormatId);
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public sealed class RegistryTests
     public void Default_registration_lists_the_built_in_formats_in_order()
     {
         using var pipeline = new InProcessPipeline();
-        Assert.Equal(["pdf", "docx", "xlsx", "xls", "pptx", "odt", "ods", "odp", "html", "xml", "csv", "eml", "text"], pipeline.Service.SupportedFormats.Select(f => f.FormatId));
+        Assert.Equal(["pdf", "word", "excel", "excel-legacy", "powerpoint", "opendocument-text", "opendocument-spreadsheet", "opendocument-presentation", "html", "xml", "csv", "email", "text"], pipeline.Service.SupportedFormats.Select(f => f.FormatId));
         Assert.Equal([".docx", ".docm", ".dotx", ".dotm"], pipeline.Service.SupportedFormats[1].FileExtensions);
         Assert.Equal([".xlsx", ".xlsm", ".xlsb", ".xltx", ".xltm"], pipeline.Service.SupportedFormats[2].FileExtensions);
         Assert.Equal([".xls"], pipeline.Service.SupportedFormats[3].FileExtensions);
@@ -387,7 +387,7 @@ public sealed class PipelineTests
         Assert.Contains(pdf.Warnings, w => w.Contains("'pdf'") && w.Contains(".txt"));
 
         var docx = await pipeline.ExtractAsync(Samples.DocxNormal, "report.pdf");
-        Assert.Equal("docx", docx.FormatId);
+        Assert.Equal("word", docx.FormatId);
         Assert.Single(docx.Warnings);
 
         Assert.Empty((await pipeline.ExtractAsync(Samples.PdfNormal, "REPORT.PDF")).Warnings);

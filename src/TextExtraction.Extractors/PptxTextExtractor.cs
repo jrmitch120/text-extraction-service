@@ -24,7 +24,7 @@ public sealed class PptxTextExtractor(IOptions<PptxExtractorOptions> options) : 
     private readonly bool _includeSpeakerNotes = options.Value.IncludeSpeakerNotes;
     private readonly bool _includeHiddenSlides = options.Value.IncludeHiddenSlides;
 
-    public string FormatId => "pptx";
+    public string FormatId => "powerpoint";
 
     public IReadOnlyCollection<string> FileExtensions { get; } = [".pptx", ".pptm", ".ppsx", ".ppsm", ".potx", ".potm"];
 

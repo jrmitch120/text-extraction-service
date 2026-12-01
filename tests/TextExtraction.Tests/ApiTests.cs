@@ -40,7 +40,7 @@ public sealed class ApiTests : IDisposable
 
     public static TheoryData<string, string, int> NormalFiles => new()
     {
-        { "pdf", "contract.pdf", 3 }, { "docx", "report.docx", 1 }, { "xlsx", "sales.xlsx", 3 }, { "xls", "sales.xls", 3 }, { "pptx", "deck.pptx", 3 }, { "odt", "report.odt", 1 }, { "ods", "sales.ods", 3 }, { "odp", "deck.odp", 3 }, { "eml", "message.eml", 1 }, { "csv", "people.csv", 1 },
+        { "pdf", "contract.pdf", 3 }, { "word", "report.docx", 1 }, { "excel", "sales.xlsx", 3 }, { "excel-legacy", "sales.xls", 3 }, { "powerpoint", "deck.pptx", 3 }, { "opendocument-text", "report.odt", 1 }, { "opendocument-spreadsheet", "sales.ods", 3 }, { "opendocument-presentation", "deck.odp", 3 }, { "email", "message.eml", 1 }, { "csv", "people.csv", 1 },
         { "html", "menu.html", 1 }, { "xml", "catalog.xml", 1 }, { "text", "notes.txt", 1 },
     };
 
@@ -110,7 +110,7 @@ public sealed class ApiTests : IDisposable
 
     public static TheoryData<string, string> NonAsciiFiles => new()
     {
-        { "pdf", "u.pdf" }, { "docx", "u.docx" }, { "pptx", "u.pptx" }, { "odt", "u.odt" }, { "odp", "u.odp" }, { "eml", "u.eml" }, { "html", "u.html" }, { "xml", "u.xml" }, { "text", "u.txt" },
+        { "pdf", "u.pdf" }, { "word", "u.docx" }, { "powerpoint", "u.pptx" }, { "opendocument-text", "u.odt" }, { "opendocument-presentation", "u.odp" }, { "email", "u.eml" }, { "html", "u.html" }, { "xml", "u.xml" }, { "text", "u.txt" },
     };
 
     [Theory]
@@ -139,7 +139,7 @@ public sealed class ApiTests : IDisposable
         var text = xlsx.GetProperty("text").GetString()!;
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("xlsx", xlsm.GetProperty("format").GetString());
+        Assert.Equal("excel", xlsm.GetProperty("format").GetString());
         Assert.Equal(text, xlsm.GetProperty("text").GetString());
         Assert.StartsWith("Sales\nRegion\tDate", text);
         Assert.Contains("2026-03-02\t1234567\t1234.5\tTRUE", text);
@@ -490,7 +490,7 @@ public sealed class ApiTests : IDisposable
     {
         var body = await _api.CreateClient().GetStringAsync("/v1/formats");
         Assert.Equal(
-            """[{"format":"pdf","extensions":[".pdf"]},{"format":"docx","extensions":[".docx",".docm",".dotx",".dotm"]},{"format":"xlsx","extensions":[".xlsx",".xlsm",".xlsb",".xltx",".xltm"]},{"format":"xls","extensions":[".xls"]},{"format":"pptx","extensions":[".pptx",".pptm",".ppsx",".ppsm",".potx",".potm"]},{"format":"odt","extensions":[".odt",".ott"]},{"format":"ods","extensions":[".ods",".ots"]},{"format":"odp","extensions":[".odp",".otp"]},{"format":"html","extensions":[".html",".htm",".xhtml"]},{"format":"xml","extensions":[".xml",".svg"]},{"format":"csv","extensions":[".csv",".tsv"]},{"format":"eml","extensions":[".eml"]},{"format":"text","extensions":[".txt",".md",".markdown",".rst",".log",".json",".jsonl",".yaml",".yml",".toml",".ini",".cfg",".conf"]}]""",
+            """[{"format":"pdf","extensions":[".pdf"]},{"format":"word","extensions":[".docx",".docm",".dotx",".dotm"]},{"format":"excel","extensions":[".xlsx",".xlsm",".xlsb",".xltx",".xltm"]},{"format":"excel-legacy","extensions":[".xls"]},{"format":"powerpoint","extensions":[".pptx",".pptm",".ppsx",".ppsm",".potx",".potm"]},{"format":"opendocument-text","extensions":[".odt",".ott"]},{"format":"opendocument-spreadsheet","extensions":[".ods",".ots"]},{"format":"opendocument-presentation","extensions":[".odp",".otp"]},{"format":"html","extensions":[".html",".htm",".xhtml"]},{"format":"xml","extensions":[".xml",".svg"]},{"format":"csv","extensions":[".csv",".tsv"]},{"format":"email","extensions":[".eml"]},{"format":"text","extensions":[".txt",".md",".markdown",".rst",".log",".json",".jsonl",".yaml",".yml",".toml",".ini",".cfg",".conf"]}]""",
             body);
     }
 

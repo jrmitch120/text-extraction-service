@@ -82,7 +82,7 @@ A successful response:
 }
 ```
 
-`segments` is present only with `includeSegments=true`. A file that parses but yields no text is still a `200`, with `status` `empty` or `needs_ocr` and an empty `text`. `GET /v1/formats` returns `[{ "format": "pdf", "extensions": [".pdf"] }, ...]`.
+`segments` is present only with `includeSegments=true`. A file that parses but yields no text is still a `200`, with `status` `empty` or `needs_ocr` and an empty `text`. `GET /v1/formats` returns `[{ "format": "pdf", "extensions": [".pdf"] }, { "format": "word", "extensions": [".docx", ".docm", ".dotx", ".dotm"] }, ...]`. `format` names the document family whose extractor read the file, not its extension: a `.docm` reports `word`, an `.xlsb` reports `excel`, and a PDF renamed to `.txt` reports `pdf` with a warning.
 
 Errors are RFC 9457 problem details (`application/problem+json`) with a stable `code`. The body carries the code and a generic message only; exception details go to the logs.
 
@@ -102,7 +102,7 @@ Errors are RFC 9457 problem details (`application/problem+json`) with a stable `
 
 Content decides first: PDF, Word, Excel, PowerPoint and OpenDocument files are recognized by signature whatever the file is called, so a PDF named `report.txt` is extracted as a PDF (with a warning). HTML, XML, CSV, email and plain text have no reliable signature, so they are chosen by file extension and then checked for plausibility. Send the real file name.
 
-A password-protected Word, Excel, PowerPoint or OpenDocument file returns `password_protected`. Legacy Office files, encrypted modern Office files and several other formats share one container format (the compound file): a container holding an Excel workbook is read as `xls` whatever it is called, and any other container returns `unsupported_file_type` unless its extension is that of a modern Word, Excel or PowerPoint file (legacy `.doc` and `.ppt`, for example, are unsupported).
+A password-protected Word, Excel, PowerPoint or OpenDocument file returns `password_protected`. Legacy Office files, encrypted modern Office files and several other formats share one container format (the compound file): a container holding an Excel workbook is read as `excel-legacy` whatever it is called, and any other container returns `unsupported_file_type` unless its extension is that of a modern Word, Excel or PowerPoint file (legacy `.doc` and `.ppt`, for example, are unsupported).
 
 ## Output guarantees
 
@@ -123,17 +123,17 @@ What each format returns:
 | Format | Segments | Notes |
 | --- | --- | --- |
 | `pdf` | One per page | Reading order is best-effort. Text in images, annotations, form values and attachments are not extracted. |
-| `docx` | One | `.docx`, `.docm`, `.dotx` and `.dotm`. Body, then footnotes, endnotes, and each distinct header and footer. Tracked insertions are included, deletions and comments are not. Table cells are tab-separated. |
-| `xlsx` | One per sheet, labelled with the sheet name | `.xlsx`, `.xlsm`, binary `.xlsb`, `.xltx` and `.xltm`. Cached values, never formula text. Dates as `yyyy-MM-dd` or `yyyy-MM-dd HH:mm:ss`; booleans as `TRUE`/`FALSE`; error cells skipped. Macros are never read. |
-| `xls` | One per sheet, labelled with the sheet name | Same text as `xlsx`. Excel 97-2003 files and the older Excel 5/95 format. Title, author and dates are not read, so `metadata` is empty. |
-| `pptx` | One per slide, labelled with the slide title | `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx` and `.potm`. Slides in presentation order; `index` is the slide number. Text of shapes and tables (cells tab-separated), then the slide's speaker notes. Slide-number and date placeholders are left out. |
-| `odt` | One | `.odt` and `.ott`. Body, then footnotes and endnotes, then each distinct page header and footer. Tracked deletions and comments are left out. Table cells are tab-separated. |
-| `ods` | One per sheet, labelled with the sheet name | `.ods` and `.ots`. Formatted like `xlsx`: stored values rather than their displayed form, error cells skipped, formulas never returned. |
-| `odp` | One per slide, labelled with the slide title | `.odp` and `.otp`. Like `pptx`: shape and table text, then speaker notes; page-number and date placeholders are left out. |
+| `word` | One | `.docx`, `.docm`, `.dotx` and `.dotm`. Body, then footnotes, endnotes, and each distinct header and footer. Tracked insertions are included, deletions and comments are not. Table cells are tab-separated. |
+| `excel` | One per sheet, labelled with the sheet name | `.xlsx`, `.xlsm`, binary `.xlsb`, `.xltx` and `.xltm`. Cached values, never formula text. Dates as `yyyy-MM-dd` or `yyyy-MM-dd HH:mm:ss`; booleans as `TRUE`/`FALSE`; error cells skipped. Macros are never read. |
+| `excel-legacy` | One per sheet, labelled with the sheet name | Same text as `excel`. Excel 97-2003 files and the older Excel 5/95 format. Title, author and dates are not read, so `metadata` is empty. |
+| `powerpoint` | One per slide, labelled with the slide title | `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx` and `.potm`. Slides in presentation order; `index` is the slide number. Text of shapes and tables (cells tab-separated), then the slide's speaker notes. Slide-number and date placeholders are left out. |
+| `opendocument-text` | One | `.odt` and `.ott`. Body, then footnotes and endnotes, then each distinct page header and footer. Tracked deletions and comments are left out. Table cells are tab-separated. |
+| `opendocument-spreadsheet` | One per sheet, labelled with the sheet name | `.ods` and `.ots`. Formatted like `excel`: stored values rather than their displayed form, error cells skipped, formulas never returned. |
+| `opendocument-presentation` | One per slide, labelled with the slide title | `.odp` and `.otp`. Like `powerpoint`: shape and table text, then speaker notes; page-number and date placeholders are left out. |
 | `html` | One | Visible text of `body`, entities decoded, image `alt` text included. No scripts, styles, hidden elements, URLs or tag names. Malformed markup is never an error. |
 | `xml` | One | `.xml` and `.svg`. Text and CDATA nodes, one per line. In an SVG, scripts and style rules are left out. DTDs are skipped and nothing external is resolved. |
 | `csv` | One | `.csv` and `.tsv`. One line per record, fields tab-separated. The separator (comma, semicolon, tab or pipe) and the encoding are detected. Values are returned as written. |
-| `eml` | One | `Subject`, `From`, `To`, `Cc` and `Bcc` lines, the body, then an `Attachments:` line naming the attached files. The plain-text body is used when there is one, otherwise the visible text of the HTML body. A forwarded message attached to the message is included the same way. `metadata` carries the subject as title, the sender as author and the sent date. |
+| `email` | One | `Subject`, `From`, `To`, `Cc` and `Bcc` lines, the body, then an `Attachments:` line naming the attached files. The plain-text body is used when there is one, otherwise the visible text of the HTML body. A forwarded message attached to the message is included the same way. `metadata` carries the subject as title, the sender as author and the sent date. |
 | `text` | One | `.txt`, `.md`, `.markdown`, `.rst`, `.log`, `.json`, `.jsonl`, `.yaml`, `.yml`, `.toml`, `.ini`, `.cfg` and `.conf`. The decoded content; Markdown, JSON and other syntax is left in place. |
 
 ## Configuration
@@ -167,7 +167,7 @@ Settings bind from `appsettings.json`, then environment variables (`Extraction__
 One class and one registration line. Nothing in the pipeline or the API changes: detection, limits, timeout, normalization, the API responses, `GET /v1/formats`, logging and metrics all pick the format up from the registry.
 
 1. Create a class implementing `ITextExtractor`, in `TextExtraction.Extractors` or in a new project if the format brings a heavy dependency.
-2. Choose a unique lowercase `FormatId`, list the `FileExtensions`, and implement `CanHandleAsync` from the format's signature. It must be cheap, must not throw on foreign content, and must leave the stream position unchanged. Set `Detection` to `Extension` only for a text format that has no signature.
+2. Choose a unique lowercase `FormatId` named for the document family rather than an extension (words joined by hyphens, e.g. `excel-legacy`), list the `FileExtensions`, and implement `CanHandleAsync` from the format's signature. It must be cheap, must not throw on foreign content, and must leave the stream position unchanged. Set `Detection` to `Extension` only for a text format that has no signature.
 3. Implement `ExtractAsync` to return raw segments, metadata and warnings. Do not normalize text. Check the cancellation token as you go, stop once the collected text passes `options.MaxExtractedChars`, and rethrow library exceptions as `CorruptFileException`, `PasswordProtectedException` or `LimitExceededException` with the original as `InnerException`.
 4. Register it:
 
